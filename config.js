@@ -1,0 +1,2 @@
+// Datos publicos del proyecto (la clave anon es publica por diseno: sin entrar con correo y clave no deja ver nada).
+window.CONFIG = { url: 'https://wqqclschaylgajyloptk.supabase.co', anon: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndxcWNsc2NoYXlsZ2FqeWxvcHRrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcwMTcwMjIsImV4cCI6MjExMjU5MzAyMn0.yxmE2FAZV5pS9elBb9IT2B1_K2AwPQsfwNw4aO3EYcY' };

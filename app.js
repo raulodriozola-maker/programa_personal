@@ -1,0 +1,576 @@
+const C = window.CONFIG, PRUEBA = !C.url || !C.anon;
+// Colores: paleta índigo, siempre en modo claro (?modo=oscuro sirve solo para mirar el oscuro).
+document.documentElement.dataset.tema = 'indigo';
+document.documentElement.dataset.modo = new URLSearchParams(location.search).get('modo') === 'oscuro' ? 'oscuro' : 'claro';
+const $ = s => document.querySelector(s);
+const main = $('#main'), dlg = $('#dlg');
+const PROP = { casa: 'Casa', san_luis: 'San Luis' };
+const MINUTOS = 10; // sin usarla este rato, vuelve a pedir la clave
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const hoy = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Montevideo' }).format(new Date());
+const plata = (m, mon) => (mon === 'USD' ? 'US$ ' : '$ ') + Number(m).toLocaleString('es-UY', { maximumFractionDigits: 2 });
+const dia = f => f ? f.split('-').reverse().join('/') : '';
+const hace = f => { const d = Math.round((Date.parse(hoy()) - Date.parse(f)) / 864e5); return d <= 0 ? 'hoy' : d === 1 ? 'ayer' : d < 60 ? 'hace ' + d + ' días' : 'hace ' + Math.floor(d / 30.4) + ' meses'; };
+
+// ---------- Sesión y datos ----------
+let ses = null;
+try { ses = JSON.parse(localStorage.getItem('ses')); } catch { /* sin sesión */ }
+const guardarSes = s => { ses = s; s ? localStorage.setItem('ses', JSON.stringify(s)) : localStorage.removeItem('ses'); };
+const marcarUso = () => localStorage.setItem('uso', Date.now());
+const vencida = () => Date.now() - Number(localStorage.getItem('uso') || 0) > MINUTOS * 60000;
+
+async function auth(tipo, cuerpo) {
+  const r = await fetch(`${C.url}/auth/v1/token?grant_type=${tipo}`, { method: 'POST', headers: { apikey: C.anon, 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(tipo === 'password' ? 'Correo o clave incorrectos.' : 'La sesión venció, volvé a entrar.');
+  guardarSes({ token: j.access_token, refresh: j.refresh_token, vence: Date.now() + (j.expires_in - 60) * 1000 });
+}
+
+async function rest(ruta, metodo = 'GET', cuerpo) {
+  if (Date.now() > ses.vence) await auth('refresh_token', { refresh_token: ses.refresh });
+  const r = await fetch(`${C.url}/rest/v1/${ruta}`, { method: metodo, headers: { apikey: C.anon, Authorization: 'Bearer ' + ses.token, 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: cuerpo && JSON.stringify(cuerpo) });
+  if (!r.ok) throw new Error('No se pudo (' + r.status + '). Probá de nuevo.');
+  return r.status === 204 ? [] : r.json();
+}
+
+const remoto = {
+  sel: t => rest(t + '?select=*&order=creado.desc'),
+  ins: async (t, f) => (await rest(t, 'POST', f))[0],
+  upd: (t, id, c) => rest(`${t}?id=eq.${id}`, 'PATCH', c),
+  del: (t, id) => rest(`${t}?id=eq.${id}`, 'DELETE'),
+};
+
+const mesAnterior = m => { let [a, b] = m.split('-').map(Number); b--; if (!b) { b = 12; a--; } return a + '-' + String(b).padStart(2, '0'); };
+const mesSiguiente = m => { let [a, b] = m.split('-').map(Number); b++; if (b > 12) { b = 1; a++; } return a + '-' + String(b).padStart(2, '0'); };
+
+function datosDePrueba() {
+  const h = hoy(), antes = n => new Date(Date.parse(h) - n * 864e5).toISOString().slice(0, 10);
+  const t = {
+    personas: [{ id: 'p1', nombre: 'Juan (inventado)', no_prestar: false }, { id: 'p2', nombre: 'Pedro (inventado)', no_prestar: true, motivo: 'tardó un año en pagar' }],
+    prestamos: [{ id: 'l1', persona_id: 'p1', sentido: 'me_deben', monto: 5000, moneda: 'UYU', fecha: antes(75), nota: 'para la moto' }, { id: 'l2', persona_id: 'p2', sentido: 'debo', monto: 200, moneda: 'USD', fecha: antes(10) }],
+    pagos: [{ id: 'g1', prestamo_id: 'l1', monto: 1500, fecha: antes(20) }],
+    gastos: [{ id: 'a1', fecha: h, monto: 350, moneda: 'UYU', categoria: 'panadería' }, { id: 'a2', fecha: h, monto: 2480, moneda: 'UYU', categoria: 'supermercado' }, { id: 'a3', fecha: h, monto: 40, moneda: 'USD', categoria: 'ferretería', propiedad: 'san_luis' }],
+    recurrentes: [{ id: 'r1', categoria: 'internet', monto: 1200, moneda: 'UYU', propiedad: 'casa', dia: 1, ultimo: mesAnterior(h.slice(0, 7)) }],
+    facturas: [{ id: 'f1', empresa: 'UTE', propiedad: 'san_luis', monto: 1890, moneda: 'UYU', vence: antes(2), pagada: false }, { id: 'f2', empresa: 'Antel', propiedad: 'casa', monto: 1450, moneda: 'UYU', vence: antes(-9), pagada: false }, { id: 'f3', empresa: 'UTE', cuenta: '0000000000', estado: 'confirmar', monto: 990, moneda: 'UYU', vence: antes(-5), pagada: false }],
+  };
+  let n = 0;
+  return {
+    sel: async x => t[x].slice(),
+    ins: async (x, f) => { const fila = { id: 'n' + ++n, creado: new Date().toISOString(), ...f }; t[x].unshift(fila); return fila; },
+    upd: async (x, id, c) => { Object.assign(t[x].find(f => f.id === id), c); },
+    del: async (x, id) => {
+      t[x] = t[x].filter(f => f.id !== id);
+      if (x === 'prestamos') t.pagos = t.pagos.filter(p => p.prestamo_id !== id);
+    },
+  };
+}
+const db = PRUEBA ? datosDePrueba() : remoto;
+
+// ---------- Pantallas ----------
+const PANTALLAS = { inicio: 'Programa Personal', gastos: 'Gastos', me_deben: 'Me deben', debo: 'Debo yo', facturas: 'Facturas', avisos: 'Avisos', repetidos: 'Se repiten cada mes', graficos: 'Gráficos', buscar: 'Buscar', categorias: 'Categorías', categoria: 'Categoría' };
+const SUBPANTALLAS = ['repetidos', 'graficos', 'categorias', 'categoria', 'buscar'];
+const ATRAS = tab => tab === 'categoria' ? 'categorias' : SUBPANTALLAS.includes(tab) ? 'gastos' : 'inicio'; // cuelgan de Gastos: el "volver" va a Gastos
+const deLaDireccion = () => { const h = location.hash.slice(1); return Object.hasOwn(PANTALLAS, h) && !(h === 'categoria' && !catSel) ? h : 'inicio'; };
+let catSel = null, tab = deLaDireccion(), mes = hoy().slice(0, 7), casa = '', D = {};
+const fila = (id, izq, sub, der, extra = '', clase = '') => `<button class="fila" data-id="${esc(id)}"><span>${esc(izq)}<span class="sub">${esc(sub)}</span></span><span class="${clase}">${esc(der)}<span class="sub">${esc(extra)}</span></span></button>`;
+const totales = pares => `<div class="totales">${pares.map(([t, v]) => `<div><small>${t}</small>${v}</div>`).join('')}</div>`;
+const sumas = (lista, campo) => ['UYU', 'USD'].map(m => `<b>${plata(lista.filter(x => x.moneda === m).reduce((s, x) => s + Number(x[campo]), 0), m)}</b>`).join('');
+const saldo = p => Number(p.monto) - D.pagos.filter(x => x.prestamo_id === p.id).reduce((s, x) => s + Number(x.monto), 0);
+const montos = (lista, campo) => {
+  const por = m => lista.filter(x => x.moneda === m).reduce((s, x) => s + Number(x[campo]), 0);
+  const l = ['UYU', 'USD'].filter(m => por(m) > 0).map(m => `<b>${plata(por(m), m)}</b>`);
+  return l.length ? l.join('') : '<b>$ 0</b>';
+};
+const svg = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICONOS = {
+  billetera: svg('<path d="M3 7a2 2 0 0 1 2-2h12v3"/><path d="M3 7v11a2 2 0 0 0 2 2h14a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1H5a2 2 0 0 1-2-2z"/><circle cx="16.5" cy="14" r=".8"/>'),
+  recibo_plata: svg('<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-7 7M9 8.5v6.5h6.5"/>'),
+  paga_plata: svg('<circle cx="12" cy="12" r="9"/><path d="M8.5 15.5l7-7M9 8.5h6.5V15"/>'),
+  factura: svg('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>'),
+  ok: svg('<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.5"/>'),
+  campana: svg('<path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7"/><path d="M10 20a2 2 0 0 0 4 0"/>'),
+  duda: svg('<circle cx="12" cy="12" r="9"/><path d="M9.6 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1.1.8-1.1 1.5M12 17h.01"/>'),
+};
+// Lo que pide atención y lo que se cargó desde la última vez que se miraron los avisos (por el bot o el Gmail).
+function datosAvisos() {
+  const h = hoy(), en3 = new Date(Date.parse(h) + 3 * 864e5).toISOString().slice(0, 10);
+  const atender = [], novedades = [], mañana = new Date(Date.parse(h) + 864e5).toISOString().slice(0, 10);
+  for (const f of D.facturas) {
+    if (f.pagada || f.estado === 'descartada') continue;
+    if (f.estado === 'confirmar') atender.push(['facturas', '¿Es tuya? ' + f.empresa, 'Cuenta ' + f.cuenta + ' · tocá para confirmar', plata(f.monto, f.moneda), '']);
+    else if (f.vence && f.vence <= en3) atender.push(['facturas', f.empresa + (PROP[f.propiedad] ? ' · ' + PROP[f.propiedad] : ''), f.vence < h ? 'Venció el ' + dia(f.vence) : 'Vence el ' + dia(f.vence), plata(f.monto, f.moneda), f.vence < h ? 'alerta' : '']);
+  }
+  for (const p of D.prestamos) {
+    const s = saldo(p);
+    if (s > 0 && p.recordar && p.recordar <= h) atender.push([p.sentido, (p.sentido === 'me_deben' ? 'Recordatorio: ' : 'Recordatorio, debés a ') + persona(p.persona_id).nombre, hace(p.fecha), plata(s, p.moneda), 'alerta']);
+  }
+  // Lo que se repite y se va a cargar en los próximos días (si ya le tocó, se carga solo al abrir).
+  for (const r of D.recurrentes) {
+    const mesProx = (r.ultimo || '') >= h.slice(0, 7) ? mesSiguiente(h.slice(0, 7)) : h.slice(0, 7);
+    const fecha = mesProx + '-' + String(r.dia).padStart(2, '0');
+    if (fecha > h && fecha <= en3) atender.push(['repetidos', (fecha === mañana ? 'Mañana toca: ' : 'Se carga el ' + dia(fecha) + ': ') + r.categoria, 'Gasto que se repite cada mes' + (PROP[r.propiedad] ? ' · ' + PROP[r.propiedad] : ''), plata(r.monto, r.moneda), '']);
+  }
+  const visto = Number(localStorage.getItem('avisos_visto') || 0);
+  const nuevo = x => x.creado && Date.parse(x.creado) > visto;
+  for (const g of D.gastos.filter(nuevo)) novedades.push(['gastos', 'Gasto nuevo · ' + g.categoria, dia(g.fecha), plata(g.monto, g.moneda), '']);
+  for (const p of D.prestamos.filter(nuevo)) novedades.push([p.sentido, 'Préstamo nuevo · ' + persona(p.persona_id).nombre, dia(p.fecha), plata(p.monto, p.moneda), '']);
+  for (const f of D.facturas.filter(nuevo)) novedades.push(['facturas', 'Factura nueva · ' + f.empresa, f.vence ? 'Vence el ' + dia(f.vence) : '', plata(f.monto, f.moneda), '']);
+  return { atender, novedades };
+}
+const filaLink = ([a, izq, sub, der, clase]) => `<a class="fila" href="#${a}"><span>${esc(izq)}<span class="sub">${esc(sub)}</span></span><span class="${clase}">${esc(der)}</span></a>`;
+
+const persona = id => D.personas.find(x => x.id === id) || { nombre: '?' };
+// Lo gastado en el mes en esa categoría y moneda (de todas las casas).
+
+// ---------- Gráficos (SVG simples, sin librerías) ----------
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const corto = v => v >= 1e6 ? (v / 1e6).toFixed(1).replace('.', ',') + ' M' : v >= 1000 ? (v / 1000).toFixed(v >= 1e4 ? 0 : 1).replace('.', ',') + ' mil' : String(Math.round(v));
+function graficoMeses(moneda) {
+  const meses = []; let m = mes;
+  for (let i = 0; i < 6; i++) { meses.unshift(m); m = mesAnterior(m); }
+  const val = meses.map(x => D.gastos.filter(g => g.moneda === moneda && g.fecha.startsWith(x) && (!casa || g.propiedad === casa)).reduce((s, g) => s + Number(g.monto), 0));
+  const max = Math.max(...val);
+  if (!max) return '';
+  const W = 320, bw = 34, gap = (W - 6 * bw) / 7;
+  const barras = val.map((v, i) => {
+    const h = Math.max(2, v / max * 92), x = gap + i * (bw + gap), y = 112 - h;
+    return `<rect class="g-barra${i === 5 ? ' sel' : ''}" x="${x}" y="${y}" width="${bw}" height="${h}" rx="5"/>` +
+      (v ? `<text class="g-txt" x="${x + bw / 2}" y="${y - 5}" text-anchor="middle">${corto(v)}</text>` : '') +
+      `<text class="g-mes" x="${x + bw / 2}" y="130" text-anchor="middle">${MESES[Number(meses[i].slice(5)) - 1]}</text>`;
+  }).join('');
+  const resumen = meses.map((x, i) => MESES[Number(x.slice(5)) - 1] + ' ' + plata(val[i], moneda)).join(', ');
+  return `<div class="grafico"><small>${moneda === 'USD' ? 'Dólares' : 'Pesos'}</small><svg viewBox="0 0 ${W} 138" role="img" aria-label="Gastos de los últimos 6 meses en ${moneda === 'USD' ? 'dólares' : 'pesos'}: ${esc(resumen)}">${barras}</svg></div>`;
+}
+const COLORES = ['#4f46e5', '#0891b2', '#d97706', '#db2777', '#059669', '#7c3aed', '#64748b'];
+function dona(entradas, moneda) {
+  const lista = entradas.filter(([k]) => k.endsWith('|' + moneda)).map(([k, v]) => [k.split('|')[0], v]);
+  const total = lista.reduce((s, [, v]) => s + v, 0);
+  if (!total) return '';
+  const top = lista.slice(0, 6), resto = lista.slice(6).reduce((s, [, v]) => s + v, 0);
+  if (resto) top.push(['otras', resto]);
+  const R = 40, L = 2 * Math.PI * R;
+  let acum = 0;
+  const trozos = top.map(([, v], i) => {
+    const largo = v / total * L, c = `<circle cx="60" cy="60" r="${R}" fill="none" stroke="${COLORES[i]}" stroke-width="22" stroke-dasharray="${largo} ${L - largo}" stroke-dashoffset="${-acum}" transform="rotate(-90 60 60)"/>`;
+    acum += largo; return c;
+  }).join('');
+  const leyenda = top.map(([c, v], i) => `<li><i style="background:${COLORES[i]}"></i><span>${esc(c)}</span><b>${Math.round(v / total * 100)}%</b></li>`).join('');
+  const resumen = top.map(([c, v]) => c + ' ' + Math.round(v / total * 100) + '%').join(', ');
+  return `<div class="grafico"><small>${moneda === 'USD' ? 'Dólares' : 'Pesos'}</small><div class="dona"><svg viewBox="0 0 120 120" role="img" aria-label="Reparto del mes en ${moneda === 'USD' ? 'dólares' : 'pesos'}: ${esc(resumen)}">${trozos}</svg><ul>${leyenda}</ul></div></div>`;
+}
+
+// Referencia: pesos + dólares al dólar del BCU. Solo se muestra; los gastos siguen en su moneda.
+function aproximado(l) {
+  let c = null;
+  try { c = JSON.parse(localStorage.getItem('cambio')); } catch { /* sin dato */ }
+  const usd = l.filter(g => g.moneda === 'USD').reduce((t, g) => t + Number(g.monto), 0);
+  if (!c || !c.valor || !usd) return '';
+  const uyu = l.filter(g => g.moneda === 'UYU').reduce((t, g) => t + Number(g.monto), 0);
+  return `<p class="sub aprox">≈ <b>${esc(plata(Math.round(uyu + usd * c.valor), 'UYU'))}</b> en total, contando los dólares a $ ${c.valor.toLocaleString('es-UY', { maximumFractionDigits: 2 })} (BCU)</p>`;
+}
+const gastosDelMes = () => D.gastos.filter(g => g.fecha.startsWith(mes) && (!casa || g.propiedad === casa)).sort((a, b) => b.fecha.localeCompare(a.fecha));
+const nombreMes = m => MESES[Number(m.slice(5)) - 1] + ' ' + m.slice(0, 4);
+// Mes y casa: se eligen arriba y valen para Gastos, Categorías y Gráficos.
+const cabecera = () => `<input type="month" id="mes" value="${mes}" aria-label="Mes"><div class="seg filtro">${[['', 'Todas'], ['casa', 'Casa'], ['san_luis', 'San Luis']].map(([v, t]) => `<label><input type="radio" name="casa" value="${v}"${casa === v ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
+let consulta = '';
+// Busca en todos los meses por categoría, detalle, casa, monto o fecha.
+function resultadosBusqueda() {
+  const q = consulta.trim().toLowerCase();
+  if (!q) return '<p class="vacio">Escribí para buscar en todos los gastos.</p>';
+  const l = D.gastos.filter(g => [g.categoria, g.detalle, PROP[g.propiedad], String(g.monto), dia(g.fecha), g.moneda === 'USD' ? 'dólares' : 'pesos'].join(' ').toLowerCase().includes(q)).sort((a, b) => b.fecha.localeCompare(a.fecha));
+  if (!l.length) return '<p class="vacio">No encontré gastos así.</p>';
+  return `<p class="sub nota">${l.length}${l.length > 60 ? ' (muestro los 60 más nuevos)' : ''} ${l.length === 1 ? 'gasto' : 'gastos'}</p>` +
+    l.slice(0, 60).map(g => fila(g.id, g.categoria, [dia(g.fecha), PROP[g.propiedad], g.detalle].filter(Boolean).join(' · '), plata(g.monto, g.moneda))).join('');
+}
+const VISTAS = {
+  gastos() {
+    const l = gastosDelMes(), tipos = new Set(l.map(g => g.categoria)).size;
+    return cabecera() + totales([[casa ? 'Gastado en ' + PROP[casa] : 'Gastado en el mes', sumas(l, 'monto')]]) + aproximado(l) +
+      `<a class="boton-cat" href="#categorias"><b>Categorías</b><span>${tipos ? tipos + (tipos === 1 ? ' tipo de gasto' : ' tipos de gasto') + ' este mes' : 'No hay gastos este mes'}</span></a>` +
+      '<div class="atajos"><a class="exportar" href="#buscar">Buscar</a><a class="exportar" href="#graficos">Gráficos</a><a class="exportar" href="#repetidos">Se repiten</a><button id="exportar" class="exportar">Excel</button></div>';
+  },
+  buscar() {
+    return `<input type="search" id="q" value="${esc(consulta)}" placeholder="Buscar gasto: panadería, supermercado, 350…" autocomplete="off" aria-label="Buscar gasto">` +
+      `<div id="resultados">${resultadosBusqueda()}</div>`;
+  },
+  categorias() {
+    const l = gastosDelMes(), cat = {}, total = {}, mayor = {};
+    for (const g of l) { const k = g.categoria + '|' + g.moneda; cat[k] = (cat[k] || 0) + Number(g.monto); total[g.moneda] = (total[g.moneda] || 0) + Number(g.monto); }
+    const orden = Object.entries(cat).sort((a, b) => b[1] - a[1]);
+    for (const [k, v] of orden) { const m = k.split('|')[1]; mayor[m] = Math.max(mayor[m] || 0, v); }
+    return cabecera() + (orden.length ? orden.map(([k, v]) => {
+      const [c, m] = k.split('|');
+      return `<button class="fila cat" data-cat="${esc(k)}"><span>${esc(c)}<i class="barra"><b style="width:${Math.max(3, Math.round(v / mayor[m] * 100))}%"></b></i></span><span>${esc(plata(v, m))}</span></button>`;
+    }).join('') : '<p class="vacio">No hay gastos este mes.</p>');
+  },
+  categoria() {
+    const [c, m] = catSel.split('|');
+    const l = gastosDelMes().filter(g => g.categoria === c && g.moneda === m);
+    return totales([[c + ' · ' + nombreMes(mes), `<b>${plata(l.reduce((t, g) => t + Number(g.monto), 0), m)}</b>`]]) +
+      (l.length ? l.map(g => fila(g.id, dia(g.fecha), [PROP[g.propiedad], g.detalle].filter(Boolean).join(' · '), plata(g.monto, g.moneda))).join('') : '<p class="vacio">No hay gastos de esta categoría este mes.</p>');
+  },  graficos() {
+    const l = D.gastos.filter(g => g.fecha.startsWith(mes) && (!casa || g.propiedad === casa));
+    const cat = {};
+    for (const g of l) { const k = g.categoria + '|' + g.moneda; cat[k] = (cat[k] || 0) + Number(g.monto); }
+    const orden = Object.entries(cat).sort((a, b) => b[1] - a[1]);
+    const filtro = `<div class="seg filtro">${[['', 'Todas'], ['casa', 'Casa'], ['san_luis', 'San Luis']].map(([v, t]) => `<label><input type="radio" name="casa" value="${v}"${casa === v ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
+    const reparto = dona(orden, 'UYU') + dona(orden, 'USD'), meses = graficoMeses('UYU') + graficoMeses('USD');
+    return `<input type="month" id="mes" value="${mes}" aria-label="Mes">` + filtro +
+      '<h2>Reparto del mes</h2>' + (reparto || '<p class="vacio">No hay gastos este mes.</p>') +
+      '<h2>Últimos 6 meses</h2>' + (meses || '<p class="vacio">Todavía no hay gastos.</p>');
+  },
+  repetidos() {
+    return '<p class="sub nota">Se cargan solos como gasto cuando llega el día elegido, la próxima vez que abras el programa.</p>' +
+      (D.recurrentes.length ? D.recurrentes.map(r => fila(r.id, r.categoria, ['Día ' + r.dia + ' de cada mes', PROP[r.propiedad], r.detalle].filter(Boolean).join(' · '), plata(r.monto, r.moneda))).join('')
+        : '<p class="vacio">No hay gastos que se repitan. Tocá + para agregar uno (alquiler, cuota, suscripción…).</p>');
+  },
+  inicio() {
+    const h = hoy(), en3 = new Date(Date.parse(h) + 3 * 864e5).toISOString().slice(0, 10);
+    const abiertos = s => D.prestamos.filter(p => p.sentido === s).map(p => ({ ...p, saldo: saldo(p) })).filter(p => p.saldo > 0);
+    const pend = D.facturas.filter(f => !f.pagada && f.estado !== 'confirmar' && f.estado !== 'descartada');
+    const av = datosAvisos(), hayAvisos = av.atender.length + av.novedades.length > 0;
+    // Sin cifras: solo un puntito rojo cuando algo pide atención
+    const recordar = s => abiertos(s).some(p => p.recordar && p.recordar <= h);
+    const urgente = pend.some(f => f.vence && f.vence <= en3);
+    const hora = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Montevideo', hour: '2-digit', hour12: false }).format(new Date()));
+    const fechaHoy = new Intl.DateTimeFormat('es-UY', { timeZone: 'America/Montevideo', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
+    let i = 0;
+    const tarjeta = (a, nombre, icono, color, atencion) => `<a class="tarjeta" href="#${a}" style="--t:${color};--i:${i++}" aria-label="${nombre}${atencion ? ' (requiere atención)' : ''}"><span class="icono">${ICONOS[icono]}${atencion ? '<span class="punto"></span>' : ''}</span><span class="nombre">${nombre}</span></a>`;
+    return `<section class="hero"><p class="fecha">${esc(fechaHoy)}</p><p class="cambio" id="cambio">${cambioTexto()}</p><p class="saludo">${hora < 6 ? 'Buenas noches' : hora < 13 ? 'Buenos días' : hora < 20 ? 'Buenas tardes' : 'Buenas noches'}</p></section><div class="tarjetas">` +
+      tarjeta('gastos', 'Gastos', 'billetera', 'var(--c-gastos)', false) +
+      tarjeta('me_deben', 'Me deben', 'recibo_plata', 'var(--c-me)', recordar('me_deben')) +
+      tarjeta('debo', 'Debo yo', 'paga_plata', 'var(--c-debo)', recordar('debo')) +
+      tarjeta('facturas', 'Facturas', 'factura', 'var(--c-fact)', urgente) +
+      `<a class="tarjeta ancha" href="#avisos" style="--t:${hayAvisos ? 'var(--alerta)' : 'var(--ok)'};--i:${i++}"><span class="icono">${hayAvisos ? ICONOS.campana + '<span class="punto"></span>' : ICONOS.ok}</span><span class="nombre">${hayAvisos ? 'Avisos' : 'Todo al día'}</span></a>` +
+      '</div>';
+  },  avisos() {
+    const { atender, novedades } = datosAvisos();
+    localStorage.setItem('avisos_visto', Date.now()); // lo que se ve ahora ya no cuenta como novedad la próxima vez
+    return (atender.length ? '<h2>Para atender</h2>' + atender.map(filaLink).join('') : '') + (novedades.length ? '<h2>Novedades</h2>' + novedades.map(filaLink).join('') : '') +
+      (atender.length || novedades.length ? '' : '<p class="vacio">Todo al día. No hay avisos.</p>');
+  },
+  me_deben: () => vistaPrestamos('me_deben'),
+  debo: () => vistaPrestamos('debo'),
+  facturas() {
+    const orden = (a, b) => String(a.vence || '9').localeCompare(String(b.vence || '9'));
+    const mias = D.facturas.filter(f => f.estado !== 'descartada' && f.estado !== 'confirmar');
+    const dudosas = D.facturas.filter(f => f.estado === 'confirmar').sort(orden);
+    const pend = mias.filter(f => !f.pagada).sort(orden), pagas = mias.filter(f => f.pagada).sort(orden).reverse().slice(0, 20);
+    const linea = f => fila(f.id, f.empresa, PROP[f.propiedad] || (f.cuenta ? 'Cuenta ' + f.cuenta : ''), plata(f.monto, f.moneda), f.pagada ? 'pagada' : f.vence ? (f.vence < hoy() ? 'venció ' : 'vence ') + dia(f.vence) : '', f.pagada ? 'pagada' : f.vence && f.vence < hoy() ? 'alerta' : '');
+    return totales([['Falta pagar', sumas(pend, 'monto')]]) +
+      (dudosas.length ? '<h2>¿Es tuya? Tocá para confirmar</h2>' + dudosas.map(linea).join('') : '') +
+      ['casa', 'san_luis', null].map(p => { const l = pend.filter(f => (f.propiedad || null) === p); return l.length ? `<h2>${PROP[p] || 'Otras'}</h2>` + l.map(linea).join('') : ''; }).join('') +
+      (pagas.length ? '<h2>Pagadas</h2>' + pagas.map(linea).join('') : '') + (D.facturas.length ? '' : '<p class="vacio">No hay facturas.</p>');
+  },
+};
+
+function vistaPrestamos(sentido) {
+  const l = D.prestamos.filter(p => p.sentido === sentido).map(p => ({ ...p, saldo: saldo(p) })).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const linea = p => {
+    const q = persona(p.persona_id);
+    return fila(p.id, q.nombre + (q.no_prestar ? ' ⛔' : ''), hace(p.fecha) + (p.nota ? ' · ' + p.nota : ''), plata(p.saldo, p.moneda), p.saldo < Number(p.monto) ? 'de ' + plata(p.monto, p.moneda) : '');
+  };
+  const grupo = (titulo, lista) => lista.length ? `<h2>${titulo}</h2>` + lista.map(linea).join('') : '';
+  const abiertos = l.filter(p => p.saldo > 0);
+  const no = sentido === 'me_deben' ? D.personas.filter(p => p.no_prestar) : [];
+  return totales([[PANTALLAS[sentido], sumas(abiertos, 'saldo')]]) +
+    (abiertos.length ? grupo('Pendientes', abiertos) : '<p class="vacio">No hay nada pendiente.</p>') + grupo('Saldados', l.filter(p => p.saldo <= 0)) +
+    (no.length ? '<h2>No prestarles ⛔</h2>' + no.map(p => fila('persona:' + p.id, p.nombre, p.motivo || '', 'Quitar')).join('') : '');
+}
+
+// Carga como gasto lo que se repite cada mes y ya le tocó (una sola vez por mes, aunque se abra en dos lados a la vez).
+let generando = null;
+function generarRepetidos() {
+  generando ||= (async () => {
+    const h = hoy(), mesHoy = h.slice(0, 7);
+    let hizo = false;
+    for (const r of D.recurrentes) {
+      let m = mesSiguiente(r.ultimo || mesAnterior(mesHoy)), vueltas = 0;
+      while (m <= mesHoy && vueltas++ < 36) {
+        const fecha = m + '-' + String(r.dia).padStart(2, '0');
+        if (fecha > h) break;
+        await db.upd('recurrentes', r.id, { ultimo: m }); // primero se anota el mes, así no se duplica
+        r.ultimo = m;
+        await db.ins('gastos', { fecha, monto: r.monto, moneda: r.moneda, categoria: r.categoria, detalle: r.detalle || 'se repite cada mes', propiedad: r.propiedad || null });
+        hizo = true; m = mesSiguiente(m);
+      }
+    }
+    return hizo;
+  })().finally(() => { generando = null; });
+  return generando;
+}
+
+// Dólar del BCU (interbancario, cierre del último día hábil), de datosUruguay (CC BY 4.0). Se pide una vez por día y queda guardado.
+const FUENTE_CAMBIO = 'https://datosuruguay.com/api/v1/exchange-rates/usd';
+function cambioTexto() {
+  let c = null;
+  try { c = JSON.parse(localStorage.getItem('cambio')); } catch { /* sin dato */ }
+  if (!c || !c.valor) return '';
+  return `Dólar BCU <b>$ ${c.valor.toLocaleString('es-UY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b> · ${esc(dia(c.fecha).slice(0, 5))}`;
+}
+async function traerCambio() {
+  try {
+    const c = JSON.parse(localStorage.getItem('cambio') || 'null');
+    if (!c || c.visto !== hoy()) {
+      const r = await fetch(FUENTE_CAMBIO);
+      if (!r.ok) throw new Error('sin cambio');
+      const x = (await r.json()).data[0];
+      localStorage.setItem('cambio', JSON.stringify({ visto: hoy(), fecha: x.date, valor: Number(x.value) }));
+    }
+  } catch { /* se queda con el último guardado, o sin nada */ }
+  const el = $('#cambio');
+  if (el) el.innerHTML = cambioTexto();
+}
+
+async function pintar() {
+  const tablas = ['personas', 'prestamos', 'pagos', 'gastos', 'facturas', 'recurrentes'];
+  const cargar = async () => { const datos = await Promise.all(tablas.map(t => db.sel(t))); D = Object.fromEntries(tablas.map((t, i) => [t, datos[i]])); };
+  await cargar();
+  if (await generarRepetidos()) await cargar();
+  main.innerHTML = (PRUEBA ? '<div class="prueba">MODO DE PRUEBA: datos inventados, no se guardan.</div>' : '') + VISTAS[tab]();
+  document.body.classList.toggle('inicio', tab === 'inicio');
+  if (tab === 'inicio') traerCambio();
+  document.body.dataset.pantalla = tab;
+  $('#titulo').textContent = tab === 'categoria' ? catSel.split('|')[0] : PANTALLAS[tab];
+  $('#volver').hidden = tab === 'inicio';
+  $('#volver').textContent = '‹ ' + (ATRAS(tab) === 'inicio' ? 'Inicio' : PANTALLAS[ATRAS(tab)]);
+  $('#mas').hidden = tab === 'inicio' || tab === 'avisos' || ['graficos', 'categorias', 'categoria', 'buscar'].includes(tab);
+  $('#salir').hidden = PRUEBA;
+}
+
+function pantallaClave(error = '') {
+  guardarSes(null); D = {}; dlg.close();
+  $('#volver').hidden = $('#mas').hidden = $('#salir').hidden = true;
+  $('#titulo').textContent = PANTALLAS.inicio; history.replaceState(null, '', location.pathname); tab = 'inicio'; document.body.classList.remove('inicio');
+  main.innerHTML = `<form class="entrar"><label>Correo<input name="email" type="email" autocomplete="username" required></label>
+    <label>Clave<input name="password" type="password" autocomplete="current-password" required></label>
+    <button>Entrar</button><p class="alerta">${esc(error)}</p></form>`;
+  main.querySelector('form').onsubmit = async e => {
+    e.preventDefault();
+    try { await auth('password', Object.fromEntries(new FormData(e.target))); marcarUso(); await pintar(); }
+    catch (x) { pantallaClave(x.message); }
+  };
+}
+
+// ---------- Formularios ----------
+const campo = (nombre, etiqueta, attrs = '') => `<label>${etiqueta}<input name="${nombre}" ${attrs}></label>`;
+const lista = (nombre, etiqueta, op) => `<label>${etiqueta}<select name="${nombre}">${op.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>`;
+const MONTO = campo('monto', 'Monto', 'type="number" step="0.01" min="0.01" inputmode="decimal" required');
+// Moneda: dos botones, pesos ya viene marcado (no hace falta tocar nada).
+const MONEDA = `<div class="seg-t">Moneda</div><div class="seg"><label><input type="radio" name="moneda" value="UYU" checked><span>Pesos</span></label><label><input type="radio" name="moneda" value="USD"><span>Dólares</span></label></div>`;
+// Desplegable que va creciendo: las opciones son las ya usadas (primero las más frecuentes) y "Otra…" para agregar una nueva.
+function desplegable(nombre, etiqueta, usados, base) {
+  const cuenta = {};
+  for (const v of usados) if (v) cuenta[v] = (cuenta[v] || 0) + 1;
+  const todas = [...new Set([...Object.keys(cuenta).sort((x, y) => cuenta[y] - cuenta[x]), ...base])];
+  return `<label>${etiqueta}<select name="${nombre}" data-otra="${nombre}">${todas.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('')}<option value="__otra">➕ Otra…</option></select></label>` +
+    `<label data-para="${nombre}" hidden>Nueva<input name="${nombre}_nueva" autocomplete="off"></label>`;
+}
+const elegido = (f, nombre) => {
+  const v = f[nombre] === '__otra' ? String(f[nombre + '_nueva'] || '').trim() : f[nombre];
+  if (!v) throw new Error('Escribí el nombre.');
+  return v;
+};
+const CATEGORIAS = ['panadería', 'supermercado', 'carnicería', 'verdulería', 'farmacia', 'combustible', 'ferretería', 'restaurante', 'ropa', 'salud', 'educación', 'regalos', 'varios'];
+const EMPRESAS = ['UTE', 'Antel', 'OSE', 'Contribución', 'Gas', 'Internet', 'Seguro', 'Gastos comunes'];
+const CASAS = lista('propiedad', 'Propiedad', [['', '—'], ['casa', 'Casa'], ['san_luis', 'San Luis']]);
+
+// acciones: [[texto, funcion, clase]]. Cada función recibe los datos del formulario.
+function dialogo(titulo, cuerpo, acciones) {
+  dlg.innerHTML = `<form><b>${esc(titulo)}</b>${cuerpo}<p class="alerta" id="err"></p><div class="botones">${acciones.map((a, i) => `<button value="${i}" class="${a[2] || ''}">${a[0]}</button>`).join('')}<button value="no" formnovalidate>Cerrar</button></div></form>`;
+  dlg.querySelector('form').onsubmit = async e => {
+    e.preventDefault();
+    const i = e.submitter.value;
+    if (i === 'no') return dlg.close();
+    const botones = dlg.querySelectorAll('button');
+    botones.forEach(b => b.disabled = true);
+    try {
+      if (await acciones[i][1](Object.fromEntries(new FormData(e.target))) !== false) { dlg.close(); await pintar(); }
+    } catch (x) { $('#err').textContent = x.message; }
+    botones.forEach(b => b.disabled = false);
+  };
+  dlg.showModal();
+}
+
+const borrar = (tabla, id) => ['Borrar', async () => { if (!confirm('¿Borrar? No se puede deshacer.')) return false; await db.del(tabla, id); }];
+
+const NUEVO = {
+  gastos: () => dialogo('Nuevo gasto', MONTO + MONEDA + desplegable('categoria', 'Categoría', D.gastos.map(g => g.categoria), CATEGORIAS) + campo('detalle', 'Detalle') + CASAS + campo('fecha', 'Fecha', `type="date" value="${hoy()}" required`),
+    [['Guardar', f => db.ins('gastos', { fecha: f.fecha, monto: f.monto, moneda: f.moneda, categoria: elegido(f, 'categoria').toLowerCase(), detalle: f.detalle || null, propiedad: f.propiedad || null }), 'si']]),  me_deben: () => nuevoPrestamo('me_deben'),
+  debo: () => nuevoPrestamo('debo'),
+  repetidos: () => formRepetido(null),
+  facturas: () => dialogo('Nueva factura', desplegable('empresa', 'Empresa', D.facturas.map(f => f.empresa), EMPRESAS) + CASAS + MONTO + MONEDA + campo('vence', 'Vence', 'type="date"'),
+    [['Guardar', f => db.ins('facturas', { empresa: elegido(f, 'empresa'), propiedad: f.propiedad || null, monto: f.monto, moneda: f.moneda, vence: f.vence || null }), 'si']]),};
+
+function nuevoPrestamo(sentido) {
+    let avisado = '';
+    dialogo(sentido === 'debo' ? 'Me prestaron' : 'Presté', campo('persona', 'Persona', 'required list="gente"') +
+      `<datalist id="gente">${D.personas.map(p => `<option value="${esc(p.nombre)}">`).join('')}</datalist>` + MONTO + MONEDA + campo('fecha', 'Fecha', `type="date" value="${hoy()}" required`) + campo('nota', 'Nota') + campo('recordar', 'Avisarme el (opcional)', 'type="date"'),
+      [['Guardar', async ({ persona: nombre, ...f }) => {
+        f.sentido = sentido;
+        let q = D.personas.find(p => p.nombre.toLowerCase() === nombre.trim().toLowerCase());
+        if (q?.no_prestar && f.sentido === 'me_deben' && avisado !== q.id) {
+          avisado = q.id;
+          $('#err').textContent = `⛔ ${q.nombre} está marcado como "no prestarle"${q.motivo ? ': ' + q.motivo : ''}. Tocá Guardar otra vez si igual le prestaste.`;
+          return false;
+        }
+        q ||= await db.ins('personas', { nombre: nombre.trim() });
+        await db.ins('prestamos', { ...f, persona_id: q.id, recordar: f.recordar || null });
+      }, 'si']]);
+}
+
+function detalle(id) {
+  if (id.startsWith('persona:')) {
+    const q = persona(id.slice(8));
+    return dialogo(q.nombre, `<p>${esc(q.motivo || 'Sin motivo anotado.')}</p>`, [['Quitar la marca', () => db.upd('personas', q.id, { no_prestar: false, motivo: null }), 'si']]);
+  }
+  if (tab === 'repetidos') {
+    const r = D.recurrentes.find(x => x.id === id);
+    return dialogo(r.categoria + ' · ' + plata(r.monto, r.moneda), `<p>${esc(['Día ' + r.dia + ' de cada mes', PROP[r.propiedad], r.detalle].filter(Boolean).join(' · '))}</p><p class="sub">Si lo borrás, no se borran los gastos que ya se cargaron.</p>`,
+      [['Editar', () => { formRepetido(r); return false; }, 'si'], borrar('recurrentes', id)]);
+  }
+  if (tab === 'gastos' || tab === 'categoria' || tab === 'buscar') {
+    const g = D.gastos.find(x => x.id === id);
+    return dialogo(g.categoria + ' · ' + plata(g.monto, g.moneda), `<p>${esc([dia(g.fecha), PROP[g.propiedad], g.detalle].filter(Boolean).join(' · '))}</p>`, [['Editar', () => { editarGasto(g); return false; }, 'si'], borrar('gastos', id)]);
+  }
+  if (tab === 'facturas') {
+    const f = D.facturas.find(x => x.id === id);
+    if (f.estado === 'confirmar') {
+      const resolver = async cambios => { for (const x of D.facturas.filter(x => x.id === id || (f.cuenta && x.cuenta === f.cuenta && x.estado === 'confirmar'))) await db.upd('facturas', x.id, cambios); };
+      return dialogo(f.empresa + ' · ' + plata(f.monto, f.moneda), `<p>${esc(['Cuenta ' + f.cuenta, f.vence && 'vence ' + dia(f.vence)].filter(Boolean).join(' · '))}</p><p class="sub">Solo van las facturas personales, no las de la empresa. Se pregunta una vez por cuenta.</p>` + CASAS,
+        [['Sí, es mía', d => resolver({ estado: 'ok', propiedad: d.propiedad || null }), 'si'], ['No es (empresa u otro)', () => resolver({ estado: 'descartada' })]]);
+    }
+    return dialogo(f.empresa + ' · ' + plata(f.monto, f.moneda), `<p>${esc([PROP[f.propiedad], f.vence && 'vence ' + dia(f.vence)].filter(Boolean).join(' · '))}</p>`,
+      [[f.pagada ? 'No está pagada' : 'Ya la pagué', () => db.upd('facturas', id, { pagada: !f.pagada }), 'si'], ['Editar', () => { editarFactura(f); return false; }], borrar('facturas', id)]);
+  }
+  const p = D.prestamos.find(x => x.id === id), q = persona(p.persona_id), s = saldo(p);
+  const pagos = D.pagos.filter(x => x.prestamo_id === id).map(x => `<span class="sub">Pagó ${plata(x.monto, p.moneda)} el ${dia(x.fecha)}</span>`).join('');
+  dialogo(q.nombre + ' · saldo ' + plata(s, p.moneda),
+    `<p>${plata(p.monto, p.moneda)} el ${dia(p.fecha)} (${hace(p.fecha)})${p.nota ? ' · ' + esc(p.nota) : ''}</p>${pagos}` +
+    (s > 0 ? campo('pago', 'Anotar un pago', `type="number" step="0.01" min="0.01" max="${s.toFixed(2)}" inputmode="decimal"`) + campo('recordar', 'Avisarme el', `type="date" value="${p.recordar || ''}"`) : '') +
+    campo('motivo', 'Motivo (si marcás "no prestarle")', `value="${esc(q.motivo)}"`),
+    [...(s > 0 ? [['Guardar', async f => {
+      if (f.pago) await db.ins('pagos', { prestamo_id: id, monto: f.pago, fecha: hoy() });
+      await db.upd('prestamos', id, { recordar: f.recordar || null });
+    }, 'si']] : []),
+    ['Editar', () => { editarPrestamo(p, q); return false; }],
+    ['No prestarle ⛔', f => db.upd('personas', q.id, { no_prestar: true, motivo: f.motivo || null })],
+    borrar('prestamos', id)]);
+}
+
+// ---------- Exportar: resumen del mes por casa, en un CSV que abre Excel ----------
+function csvResumen(mes) {
+  const celda = v => {
+    let t = String(v ?? '');
+    if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; // que Excel no tome un texto como fórmula
+    return /[;"\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+  };
+  const num = n => String(Math.round(Number(n) * 100) / 100).replace('.', ',');
+  const filas = [['Resumen del mes', mes], []];
+  for (const [clave, nombre] of [['casa', 'Casa'], ['san_luis', 'San Luis'], ['', 'Sin casa asignada']]) {
+    const g = D.gastos.filter(x => x.fecha.startsWith(mes) && (x.propiedad || '') === clave).sort((a, b) => a.fecha.localeCompare(b.fecha));
+    const f = D.facturas.filter(x => x.vence && x.vence.startsWith(mes) && (x.propiedad || '') === clave && x.estado !== 'descartada' && x.estado !== 'confirmar');
+    if (!g.length && !f.length) continue;
+    filas.push([nombre.toUpperCase()], []);
+    if (g.length) {
+      const por = {};
+      for (const x of g) { const k = x.categoria + '|' + x.moneda; por[k] = (por[k] || 0) + Number(x.monto); }
+      const tot = {};
+      filas.push(['Gastos por categoría'], ['Categoría', 'Moneda', 'Total']);
+      for (const [k, v] of Object.entries(por).sort((a, b) => b[1] - a[1])) { const [c, m] = k.split('|'); filas.push([c, m, num(v)]); tot[m] = (tot[m] || 0) + v; }
+      for (const [m, v] of Object.entries(tot)) filas.push(['TOTAL GASTOS', m, num(v)]);
+      filas.push([], ['Detalle de gastos'], ['Fecha', 'Categoría', 'Detalle', 'Moneda', 'Monto']);
+      for (const x of g) filas.push([dia(x.fecha), x.categoria, x.detalle || '', x.moneda, num(x.monto)]);
+      filas.push([]);
+    }
+    if (f.length) {
+      filas.push(['Facturas que vencen este mes'], ['Empresa', 'Vence', 'Moneda', 'Monto', 'Estado']);
+      for (const x of f.sort((a, b) => a.vence.localeCompare(b.vence))) filas.push([x.empresa, dia(x.vence), x.moneda, num(x.monto), x.pagada ? 'Pagada' : 'Pendiente']);
+      filas.push([]);
+    }
+  }
+  if (filas.length === 2) filas.push(['No hay gastos ni facturas en este mes.']);
+  return '﻿' + filas.map(r => r.map(celda).join(';')).join('\r\n');
+}
+function exportarResumen() {
+  const url = URL.createObjectURL(new Blob([csvResumen(mes)], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = 'resumen-' + mes + '.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+// ---------- Gastos que se repiten ----------
+function formRepetido(r) {
+  dialogo(r ? 'Editar gasto que se repite' : 'Gasto que se repite cada mes',
+    MONTO + MONEDA + desplegable('categoria', 'Categoría', [...D.gastos, ...D.recurrentes].map(x => x.categoria), CATEGORIAS) + campo('detalle', 'Detalle') + CASAS +
+    campo('dia', 'Día del mes (1 a 28)', 'type="number" min="1" max="28" step="1" inputmode="numeric" required'),
+    [[r ? 'Guardar cambios' : 'Guardar', f => {
+      const dia = Number(f.dia), cat = elegido(f, 'categoria').toLowerCase();
+      const datos = { categoria: cat, monto: f.monto, moneda: f.moneda, detalle: f.detalle || null, propiedad: f.propiedad || null, dia };
+      if (r) return db.upd('recurrentes', r.id, datos);
+      // Si el día de este mes ya pasó, arranca el mes que viene (no duplica lo que ya cargaste a mano).
+      const mesHoy = hoy().slice(0, 7), pasó = mesHoy + '-' + String(dia).padStart(2, '0') <= hoy();
+      return db.ins('recurrentes', { ...datos, ultimo: pasó ? mesHoy : mesAnterior(mesHoy) });
+    }, 'si']]);
+  if (r) poner({ monto: r.monto, moneda: r.moneda, categoria: r.categoria, detalle: r.detalle, propiedad: r.propiedad, dia: r.dia });
+}
+// ---------- Editar (mismos formularios, con lo que ya estaba cargado) ----------
+function poner(valores) {
+  for (const [k, v] of Object.entries(valores)) {
+    dlg.querySelectorAll(`[name="${k}"]`).forEach(el => { if (el.type === 'radio') el.checked = el.value === v; else el.value = v ?? ''; });
+  }
+}
+function editarGasto(g) {
+  dialogo('Editar gasto', MONTO + MONEDA + desplegable('categoria', 'Categoría', D.gastos.map(x => x.categoria), CATEGORIAS) + campo('detalle', 'Detalle') + CASAS + campo('fecha', 'Fecha', 'type="date" required'),
+    [['Guardar cambios', f => db.upd('gastos', g.id, { fecha: f.fecha, monto: f.monto, moneda: f.moneda, categoria: elegido(f, 'categoria').toLowerCase(), detalle: f.detalle || null, propiedad: f.propiedad || null }), 'si']]);
+  poner({ monto: g.monto, moneda: g.moneda, categoria: g.categoria, detalle: g.detalle, propiedad: g.propiedad, fecha: g.fecha });
+}
+function editarFactura(f0) {
+  dialogo('Editar factura', desplegable('empresa', 'Empresa', D.facturas.map(x => x.empresa), EMPRESAS) + CASAS + MONTO + MONEDA + campo('vence', 'Vence', 'type="date"'),
+    [['Guardar cambios', f => db.upd('facturas', f0.id, { empresa: elegido(f, 'empresa'), propiedad: f.propiedad || null, monto: f.monto, moneda: f.moneda, vence: f.vence || null }), 'si']]);
+  poner({ empresa: f0.empresa, propiedad: f0.propiedad, monto: f0.monto, moneda: f0.moneda, vence: f0.vence });
+}
+function editarPrestamo(p, q) {
+  const pagado = Number(p.monto) - saldo(p);
+  dialogo('Editar préstamo · ' + q.nombre, MONTO + MONEDA + campo('fecha', 'Fecha', 'type="date" required') + campo('nota', 'Nota') + campo('recordar', 'Avisarme el', 'type="date"'),
+    [['Guardar cambios', f => {
+      if (Number(f.monto) < pagado) throw new Error('Ya se pagaron ' + plata(pagado, p.moneda) + ': el monto no puede ser menor.');
+      return db.upd('prestamos', p.id, { monto: f.monto, moneda: f.moneda, fecha: f.fecha, nota: f.nota || null, recordar: f.recordar || null });
+    }, 'si']]);
+  poner({ monto: p.monto, moneda: p.moneda, fecha: p.fecha, nota: p.nota, recordar: p.recordar });
+}
+
+// ---------- Eventos ----------
+// "Otra…" en un desplegable muestra el casillero para escribir la nueva opción.
+dlg.addEventListener('change', e => {
+  const n = e.target.dataset && e.target.dataset.otra;
+  if (!n) return;
+  const c = dlg.querySelector('[data-para="' + n + '"]');
+  c.hidden = e.target.value !== '__otra';
+  if (!c.hidden) c.querySelector('input').focus();
+});
+// La pantalla va en la dirección, así el gesto o botón de "atrás" también vuelve.
+window.addEventListener('hashchange', () => { if (!PRUEBA && !ses) return; tab = deLaDireccion(); dlg.close(); window.scrollTo(0, 0); pintar().catch(fallo); });
+$('#volver').onclick = () => { location.hash = ATRAS(tab); };
+$('#mas').onclick = () => NUEVO[tab]();
+$('#salir').onclick = () => pantallaClave();
+main.addEventListener('click', e => { if (e.target.closest('#exportar')) return exportarResumen(); const cb = e.target.closest('[data-cat]'); if (cb) { catSel = cb.dataset.cat; location.hash = 'categoria'; return; } const f = e.target.closest('.fila'); if (f?.dataset.id) detalle(f.dataset.id); });
+main.addEventListener('input', e => { if (e.target.id === 'q') { consulta = e.target.value; $('#resultados').innerHTML = resultadosBusqueda(); } });
+main.addEventListener('change', e => {
+  if (e.target.id === 'mes' && e.target.value) { mes = e.target.value; pintar().catch(fallo); }
+  if (e.target.name === 'casa') { casa = e.target.value; pintar().catch(fallo); }
+});
+const fallo = e => PRUEBA || !ses ? alert(e.message) : pantallaClave(e.message);
+
+document.addEventListener('pointerdown', () => { if (ses) marcarUso(); });
+document.addEventListener('visibilitychange', () => {
+  if (PRUEBA || !ses) return;
+  if (document.visibilityState === 'hidden') return marcarUso();
+  vencida() ? pantallaClave() : pintar().catch(fallo); // al volver, muestra lo que se cargó por Telegram
+});
+
+if (PRUEBA) pintar();
+else if (ses && !vencida()) pintar().catch(fallo);
+else pantallaClave();
