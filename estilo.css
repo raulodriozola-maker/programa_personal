@@ -22,7 +22,8 @@ header button { background: none; border: 0; color: inherit; font: inherit; padd
 #volver { margin-right: 14px; font-weight: 600; }
 body.inicio header { background: transparent; color: var(--suave); }
 body.inicio { --sec: var(--acento); }
-body.inicio h1 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .12em; }
+body.inicio h1 { font-size: 28px; font-weight: 800; text-transform: none; letter-spacing: -.01em; color: var(--acento); }
+body.entrada h1 { font-size: 26px; font-weight: 800; text-align: center; letter-spacing: -.01em; }
 
 main { max-width: 760px; margin: 0 auto; padding: 12px 14px 110px; }
 #main > * { animation: sube .35s ease both; }

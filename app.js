@@ -5,7 +5,7 @@ document.documentElement.dataset.modo = new URLSearchParams(location.search).get
 const $ = s => document.querySelector(s);
 const main = $('#main'), dlg = $('#dlg');
 const PROP = { casa: 'Casa', san_luis: 'San Luis' };
-const MINUTOS = 10; // sin usarla este rato, vuelve a pedir la clave
+const MINUTOS = Infinity; // entra solo mientras el teléfono esté desbloqueado; la clave se pide solo si se toca "Salir" o la sesión se cierra (antes eran 10 minutos)
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const hoy = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Montevideo' }).format(new Date());
@@ -68,7 +68,7 @@ function datosDePrueba() {
 const db = PRUEBA ? datosDePrueba() : remoto;
 
 // ---------- Pantallas ----------
-const PANTALLAS = { inicio: 'Programa Personal', gastos: 'Gastos', me_deben: 'Me deben', debo: 'Debo yo', facturas: 'Facturas', avisos: 'Avisos', repetidos: 'Se repiten cada mes', graficos: 'Gráficos', buscar: 'Buscar', categorias: 'Categorías', categoria: 'Categoría' };
+const PANTALLAS = { inicio: 'Mis Cuentas', gastos: 'Gastos', me_deben: 'Me deben', debo: 'Debo yo', facturas: 'Facturas', avisos: 'Avisos', repetidos: 'Se repiten cada mes', graficos: 'Gráficos', buscar: 'Buscar', categorias: 'Categorías', categoria: 'Categoría' };
 const SUBPANTALLAS = ['repetidos', 'graficos', 'categorias', 'categoria', 'buscar'];
 const ATRAS = tab => tab === 'categoria' ? 'categorias' : SUBPANTALLAS.includes(tab) ? 'gastos' : 'inicio'; // cuelgan de Gastos: el "volver" va a Gastos
 const deLaDireccion = () => { const h = location.hash.slice(1); return Object.hasOwn(PANTALLAS, h) && !(h === 'categoria' && !catSel) ? h : 'inicio'; };
@@ -330,7 +330,7 @@ async function pintar() {
   await cargar();
   if (await generarRepetidos()) await cargar();
   main.innerHTML = (PRUEBA ? '<div class="prueba">MODO DE PRUEBA: datos inventados, no se guardan.</div>' : '') + VISTAS[tab]();
-  document.body.classList.toggle('inicio', tab === 'inicio');
+  document.body.classList.toggle('inicio', tab === 'inicio'); document.body.classList.remove('entrada');
   if (tab === 'inicio') traerCambio();
   document.body.dataset.pantalla = tab;
   $('#titulo').textContent = tab === 'categoria' ? catSel.split('|')[0] : PANTALLAS[tab];
@@ -343,7 +343,7 @@ async function pintar() {
 function pantallaClave(error = '') {
   guardarSes(null); D = {}; dlg.close();
   $('#volver').hidden = $('#mas').hidden = $('#salir').hidden = true;
-  $('#titulo').textContent = PANTALLAS.inicio; history.replaceState(null, '', location.pathname); tab = 'inicio'; document.body.classList.remove('inicio');
+  $('#titulo').textContent = PANTALLAS.inicio; history.replaceState(null, '', location.pathname); tab = 'inicio'; document.body.classList.remove('inicio'); document.body.classList.add('entrada');
   main.innerHTML = `<form class="entrar"><label>Correo<input name="email" type="email" autocomplete="username" required></label>
     <label>Clave<input name="password" type="password" autocomplete="current-password" required></label>
     <button>Entrar</button><p class="alerta">${esc(error)}</p></form>`;
@@ -604,7 +604,13 @@ main.addEventListener('change', e => {
   if (e.target.id === 'mes' && e.target.value) { mes = e.target.value; pintar().catch(fallo); }
   if (e.target.name === 'casa') { casa = e.target.value; pintar().catch(fallo); }
 });
-const fallo = e => PRUEBA || !ses ? alert(e.message) : pantallaClave(e.message);
+// Con la sesión guardada, un corte de internet no tiene que sacar al usuario: solo si la sesión ya no sirve vuelve a pedir la clave.
+const fallo = e => {
+  if (PRUEBA || !ses) return alert(e.message);
+  if (/sesión venció|\(40[13]\)/.test(e.message)) return pantallaClave(e.message);
+  main.innerHTML = `<p class="alerta">${esc(e.message || 'No se pudo cargar.')}</p><p class="vacio">Revisá la conexión.</p><form class="entrar"><button type="button" id="reintentar">Reintentar</button></form>`;
+  $('#reintentar').onclick = () => pintar().catch(fallo);
+};
 
 document.addEventListener('pointerdown', () => { if (ses) marcarUso(); });
 document.addEventListener('visibilitychange', () => {
