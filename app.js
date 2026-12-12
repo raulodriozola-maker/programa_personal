@@ -187,6 +187,7 @@ const VISTAS = {
   gastos() {
     const l = gastosDelMes(), tipos = new Set(l.map(g => g.categoria)).size;
     return cabecera() + totales([[casa ? 'Gastado en ' + PROP[casa] : 'Gastado en el mes', sumas(l, 'monto')]]) + aproximado(l) +
+      '<label class="foto-factura">📷 Sacar foto a una factura<input id="foto" type="file" accept="image/*" capture="environment" hidden></label>' +
       `<a class="boton-cat" href="#categorias"><b>Categorías</b><span>${tipos ? tipos + (tipos === 1 ? ' tipo de gasto' : ' tipos de gasto') + ' este mes' : 'No hay gastos este mes'}</span></a>` +
       '<div class="atajos"><a class="exportar" href="#buscar">Buscar</a><a class="exportar" href="#graficos">Gráficos</a><a class="exportar" href="#repetidos">Se repiten</a><button id="exportar" class="exportar">Excel</button></div>';
   },
@@ -395,9 +396,49 @@ function dialogo(titulo, cuerpo, acciones) {
 
 const borrar = (tabla, id) => ['Borrar', async () => { if (!confirm('¿Borrar? No se puede deshacer.')) return false; await db.del(tabla, id); }];
 
+// Gasto nuevo. Si viene de una foto, `pre` trae lo que se leyó y se rellena el formulario para que lo revise y toque Guardar.
+function nuevoGasto(pre) {
+  dialogo(pre ? 'Revisá y guardá' : 'Nuevo gasto', MONTO + MONEDA + desplegable('categoria', 'Categoría', D.gastos.map(g => g.categoria), CATEGORIAS) + campo('detalle', 'Detalle') + CASAS + campo('fecha', 'Fecha', `type="date" value="${hoy()}" required`),
+    [['Guardar', f => db.ins('gastos', { fecha: f.fecha, monto: f.monto, moneda: f.moneda, categoria: elegido(f, 'categoria').toLowerCase(), detalle: f.detalle || null, propiedad: f.propiedad || null }), 'si']]);
+  if (!pre) return;
+  const q = n => dlg.querySelector(`[name="${n}"]`);
+  if (pre.monto) q('monto').value = pre.monto;
+  dlg.querySelector(`[name="moneda"][value="${pre.moneda === 'USD' ? 'USD' : 'UYU'}"]`).checked = true;
+  const cat = String(pre.categoria || '').toLowerCase(), sel = q('categoria');
+  if ([...sel.options].some(o => o.value === cat)) sel.value = cat;
+  else if (cat) { sel.value = '__otra'; sel.dispatchEvent(new Event('change', { bubbles: true })); q('categoria_nueva').value = cat; }
+  q('detalle').value = pre.detalle || '';
+  if (pre.fecha) q('fecha').value = pre.fecha;
+}
+
+// Foto de una factura o ticket: se achica en el teléfono, la lee el bot (Claude) y devuelve los datos. La foto no se guarda.
+const achicarFoto = async archivo => {
+  const bmp = await createImageBitmap(archivo), k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+  cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+  const blob = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', 0.82));
+  return new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = ko; r.readAsDataURL(blob); });
+};
+async function gastoDesdeFoto(archivo) {
+  if (PRUEBA) return alert('En el modo de prueba no se leen fotos.');
+  dialogo('Leyendo la factura…', '<p>Un momento, estoy mirando la foto.</p>', []);
+  try {
+    const imagen = await achicarFoto(archivo);
+    if (Date.now() > ses.vence) await auth('refresh_token', { refresh_token: ses.refresh });
+    const r = await fetch(`${C.url}/functions/v1/bot?leer=foto`, { method: 'POST', headers: { apikey: C.anon, Authorization: 'Bearer ' + ses.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ imagen, categorias: [...new Set([...D.gastos.map(g => g.categoria), ...CATEGORIAS])].slice(0, 40) }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'No se pudo leer la foto (' + r.status + ').');
+    dlg.close();
+    nuevoGasto(j);
+  } catch (x) {
+    dlg.close();
+    dialogo('No se pudo leer', `<p class="alerta">${esc(x.message || 'Probá de nuevo.')}</p><p>Podés cargarlo a mano con el botón +.</p>`, []);
+  }
+}
+
 const NUEVO = {
-  gastos: () => dialogo('Nuevo gasto', MONTO + MONEDA + desplegable('categoria', 'Categoría', D.gastos.map(g => g.categoria), CATEGORIAS) + campo('detalle', 'Detalle') + CASAS + campo('fecha', 'Fecha', `type="date" value="${hoy()}" required`),
-    [['Guardar', f => db.ins('gastos', { fecha: f.fecha, monto: f.monto, moneda: f.moneda, categoria: elegido(f, 'categoria').toLowerCase(), detalle: f.detalle || null, propiedad: f.propiedad || null }), 'si']]),  me_deben: () => nuevoPrestamo('me_deben'),
+  gastos: () => nuevoGasto(),
+  me_deben: () => nuevoPrestamo('me_deben'),
   debo: () => nuevoPrestamo('debo'),
   repetidos: () => formRepetido(null),
   facturas: () => dialogo('Nueva factura', desplegable('empresa', 'Empresa', D.facturas.map(f => f.empresa), EMPRESAS) + CASAS + MONTO + MONEDA + campo('vence', 'Vence', 'type="date"'),
@@ -557,6 +598,7 @@ $('#volver').onclick = () => { location.hash = ATRAS(tab); };
 $('#mas').onclick = () => NUEVO[tab]();
 $('#salir').onclick = () => pantallaClave();
 main.addEventListener('click', e => { if (e.target.closest('#exportar')) return exportarResumen(); const cb = e.target.closest('[data-cat]'); if (cb) { catSel = cb.dataset.cat; location.hash = 'categoria'; return; } const f = e.target.closest('.fila'); if (f?.dataset.id) detalle(f.dataset.id); });
+main.addEventListener('change', e => { if (e.target.id === 'foto' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; gastoDesdeFoto(f); } });
 main.addEventListener('input', e => { if (e.target.id === 'q') { consulta = e.target.value; $('#resultados').innerHTML = resultadosBusqueda(); } });
 main.addEventListener('change', e => {
   if (e.target.id === 'mes' && e.target.value) { mes = e.target.value; pintar().catch(fallo); }

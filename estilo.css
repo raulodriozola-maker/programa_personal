@@ -159,3 +159,6 @@ h2 .sub { text-transform: none; letter-spacing: 0; font-weight: 400; }.atajos { 
 .aprox b { color: var(--texto); }
 .atajos { display: grid; grid-template-columns: 1fr 1fr; }
 #q { width: 100%; box-sizing: border-box; font-size: 17px; padding: 14px 16px; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--c-gastos) 30%, transparent); background: color-mix(in srgb, var(--c-gastos) 8%, var(--caja)); color: var(--texto); margin-bottom: 10px; }
+/* Foto de una factura: botón destacado en Gastos */
+.foto-factura { display: block; margin-top: 14px; padding: 16px; border-radius: 16px; text-align: center; font-size: 18px; font-weight: 700; color: #fff; background: var(--c-gastos); box-shadow: 0 2px 10px color-mix(in srgb, var(--c-gastos) 30%, transparent); cursor: pointer; }
+.foto-factura:active { transform: scale(.98); }
