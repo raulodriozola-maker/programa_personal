@@ -269,7 +269,7 @@ const VISTAS = {
 
 // "Me deben" / "Debo yo": un renglón por persona. Al tocarlo se abre su cuenta, donde también se edita o se borra.
 let verPersona = null;
-const prestamosDe = (q, sentido) => D.prestamos.filter(p => p.persona_id === q.id && p.sentido === sentido).map(p => ({ ...p, saldo: saldo(p) })).sort((a, b) => a.fecha.localeCompare(b.fecha));
+const prestamosDe = (q, sentido) => D.prestamos.filter(p => p.persona_id === q.id && p.sentido === sentido).map(p => ({ ...p, saldo: saldo(p) })).sort((a, b) => a.fecha.localeCompare(b.fecha) || esInteres(a) - esInteres(b));
 function cuenta(sentido, q) {
   const l = prestamosDe(q, sentido);
   const abiertos = l.filter(p => p.saldo > 0);
@@ -278,11 +278,13 @@ function cuenta(sentido, q) {
   // Resumen: de lo que está abierto, cuánto era, cuánto se pagó y cuánto falta (un cuadro por moneda).
   const resumen = ['UYU', 'USD'].filter(m => abiertos.some(p => p.moneda === m)).map(m => {
     const de = abiertos.filter(p => p.moneda === m), era = de.reduce((t, p) => t + Number(p.monto), 0), falta = de.reduce((t, p) => t + p.saldo, 0);
-    return `<div class="resumen"><p><span>${debo ? 'Debías' : 'Debía'}</span><span>${plata(era, m)}</span></p><p><span>${debo ? 'Pagaste' : 'Pagó'}</span><span class="pagada">${plata(era - falta, m)}</span></p><p class="falta"><span>Falta</span><b>${plata(falta, m)}</b></p></div>`;
+    const interes = de.filter(esInteres).reduce((t, p) => t + Number(p.monto), 0);
+    const arriba = interes ? `<p><span>Capital</span><span>${plata(era - interes, m)}</span></p><p><span>Interés</span><span>${plata(interes, m)}</span></p><p><span>Total</span><span>${plata(era, m)}</span></p>` : `<p><span>${debo ? 'Debías' : 'Debía'}</span><span>${plata(era, m)}</span></p>`;
+    return `<div class="resumen">${arriba}<p><span>${debo ? 'Pagaste' : 'Pagó'}</span><span class="pagada">${plata(era - falta, m)}</span></p><p class="falta"><span>Falta</span><b>${plata(falta, m)}</b></p></div>`;
   }).join('');
   const movs = l.flatMap(p => [{ fecha: p.fecha, id: p.id, titulo: esInteres(p) ? p.nota : p.nota ? 'Préstamo · ' + p.nota : 'Préstamo', der: plata(p.monto, p.moneda), clase: '' },
     ...D.pagos.filter(x => x.prestamo_id === p.id).map(x => ({ fecha: x.fecha, id: 'pago:' + x.id, titulo: debo ? 'Pagaste' : 'Pagó', der: '− ' + plata(x.monto, p.moneda), clase: 'pagada' }))])
-    .sort((a, b) => a.fecha.localeCompare(b.fecha));
+    .sort((a, b) => a.fecha.localeCompare(b.fecha) || a.titulo.startsWith('Interés') - b.titulo.startsWith('Interés'));
   return fila('volver:', '‹ Volver a la lista', '', '') + `<h2>${esc(q.nombre)}${q.no_prestar ? ' ⛔' : ''}</h2>` +
     (resumen || `<p class="vacio">${debo ? 'No le debés nada.' : 'No te debe nada.'}</p>`) +
     (abiertos.length ? `<div class="pagar"><button class="si" data-pago="todo">${debo ? 'Pagué todo' : 'Pagó todo'}</button><button data-pago="parte">Adelanto</button></div><div class="pagar"><button data-pago="interes">Calcular interés</button></div>` : '') +
@@ -313,11 +315,11 @@ function calcularInteres(q) {
   // Se propone lo que falta sin contar intereses ya sumados (así no se cobra interés sobre interés),
   // y desde el último interés sumado o, si no hubo, desde el préstamo más viejo sin saldar.
   const base = m => Math.round(abiertos.filter(p => p.moneda === m && !esInteres(p)).reduce((t, p) => t + p.saldo, 0) * 100) / 100;
-  const desde = m => todos.filter(p => p.moneda === m && esInteres(p)).map(p => p.fecha).sort().pop() || abiertos.find(p => p.moneda === m).fecha;
+  const desde = m => todos.filter(p => p.moneda === m && esInteres(p)).map(p => { const h = /hasta (\d\d)\/(\d\d)\/(\d{4})/.exec(p.nota); return h ? `${h[3]}-${h[2]}-${h[1]}` : p.fecha; }).sort().pop() || abiertos.find(p => p.moneda === m).fecha;
   const POR = `<div class="seg"><label><input type="radio" name="por" value="mes" checked><span>Por mes</span></label><label><input type="radio" name="por" value="anio"><span>Por año</span></label></div>`;
   dialogo('Calcular interés · ' + q.nombre,
     (monedas.length > 1 ? MONEDA : '') + MONTO + campo('pct', 'Porcentaje (%)', 'type="number" step="0.01" min="0.01" inputmode="decimal" required') + POR +
-    campo('desde', 'Desde', `type="date" max="${hoy()}" required`) + '<div id="interes"></div>',
+    campo('desde', 'Desde', 'type="date" required') + '<div id="interes"></div>',
     [['Sumar a la cuenta', async f => {
       const m = f.moneda || monedas[0], { dias, interes } = calcInteres(Number(f.monto), Number(f.pct), f.por, f.desde);
       if (!(interes > 0)) throw new Error('El interés da cero: revisá el porcentaje y la fecha.');
@@ -362,9 +364,10 @@ function vistaPrestamos(sentido) {
   // En "Me deben" están todas las personas; en "Debo yo", solo a quienes se les debió algo.
   const gente = D.personas.map(q => ({ q, l: prestamosDe(q, sentido) })).filter(x => sentido === 'me_deben' || x.l.length)
     .map(x => ({ ...x, abiertos: x.l.filter(p => p.saldo > 0) }));
-  const linea = ({ q, l, abiertos }) => {
+  const linea = ({ q, l: todos, abiertos: deuda }) => {
+    const l = todos.filter(p => !esInteres(p)), abiertos = deuda.some(p => !esInteres(p)) ? deuda.filter(p => !esInteres(p)) : deuda;
     const sub = abiertos.length === 1 ? hace(abiertos[0].fecha) + (abiertos[0].nota ? ' · ' + abiertos[0].nota : '') : abiertos.length ? abiertos.length + ' préstamos · el primero ' + hace(abiertos[0].fecha) : !l.length ? 'sin préstamos' : l.length === 1 ? '1 préstamo' : l.length + ' préstamos';
-    const debe = ['UYU', 'USD'].map(m => [m, abiertos.filter(p => p.moneda === m).reduce((s, p) => s + p.saldo, 0)]).filter(([, t]) => t > 0).map(([m, t]) => plata(t, m)).join(' · ');
+    const debe = ['UYU', 'USD'].map(m => [m, deuda.filter(p => p.moneda === m).reduce((s, p) => s + p.saldo, 0)]).filter(([, t]) => t > 0).map(([m, t]) => plata(t, m)).join(' · ');
     return fila('nombre:' + q.id, q.nombre + (q.no_prestar ? ' ⛔' : ''), sub, debe || 'Nada pendiente');
   };
   const pendientes = gente.filter(x => x.abiertos.length).sort((a, b) => a.abiertos[0].fecha.localeCompare(b.abiertos[0].fecha));
@@ -560,9 +563,11 @@ const NUEVO = {
 function nuevoPrestamo(sentido) {
     let avisado = '';
     dialogo(sentido === 'debo' ? 'Me prestaron' : 'Presté', campo('persona', 'Persona', 'required list="gente"') +
-      `<datalist id="gente">${D.personas.map(p => `<option value="${esc(p.nombre)}">`).join('')}</datalist>` + MONTO + MONEDA + campo('fecha', 'Fecha', `type="date" value="${hoy()}" required`) + campo('nota', 'Nota') + campo('recordar', 'Avisarme el (opcional)', 'type="date"'),
-      [['Guardar', async ({ persona: nombre, ...f }) => {
+      `<datalist id="gente">${D.personas.map(p => `<option value="${esc(p.nombre)}">`).join('')}</datalist>` + MONTO + MONEDA + campo('fecha', 'Fecha', `type="date" value="${hoy()}" required`) + campo('nota', 'Nota') + campo('recordar', 'Avisarme el (opcional)', 'type="date"') +
+      campo('pct', 'Interés anual % (opcional)', 'type="number" step="0.01" min="0.01" inputmode="decimal"') + campo('meses', 'Plazo en meses (si lleva interés)', 'type="number" step="1" min="1" max="600" inputmode="numeric"') + '<div id="interes"></div>',
+      [['Guardar', async ({ persona: nombre, pct, meses, ...f }) => {
         f.sentido = sentido;
+        if (pct && !meses) throw new Error('Poné el plazo en meses para calcular el interés.');
         let q = D.personas.find(p => p.nombre.toLowerCase() === nombre.trim().toLowerCase());
         if (q?.no_prestar && f.sentido === 'me_deben' && avisado !== q.id) {
           avisado = q.id;
@@ -571,8 +576,26 @@ function nuevoPrestamo(sentido) {
         }
         q ||= await db.ins('personas', { nombre: nombre.trim() });
         await db.ins('prestamos', { ...f, persona_id: q.id, recordar: f.recordar || null });
+        if (pct) await db.ins('prestamos', { persona_id: q.id, sentido, monto: interesAnual(f.monto, pct, meses), moneda: f.moneda, fecha: f.fecha,
+          nota: `Interés ${String(Number(pct)).replace('.', ',')} % anual (${Number(meses)} meses, hasta ${dia(sumarMeses(f.fecha, meses))})` });
       }, 'si']]);
+    const form = dlg.querySelector('form'), el = x => form.querySelector(`[name="${x}"]`);
+    const mostrar = () => {
+      const monto = Number(el('monto').value), pct = Number(el('pct').value), meses = Number(el('meses').value), m = form.querySelector('[name="moneda"]:checked').value;
+      if (!(monto > 0 && pct > 0 && meses > 0)) return void ($('#interes').innerHTML = '');
+      const i = interesAnual(monto, pct, meses);
+      $('#interes').innerHTML = `<div class="resumen"><p><span>Capital</span><span>${plata(monto, m)}</span></p><p><span>Interés</span><span>${plata(i, m)}</span></p><p class="falta"><span>Total</span><b>${plata(monto + i, m)}</b></p></div>`;
+    };
+    form.addEventListener('input', mostrar);
+    form.addEventListener('change', mostrar);
 }
+const interesAnual = (monto, pct, meses) => Math.round(monto * pct * meses / 12) / 100;
+// Suma meses a una fecha AAAA-MM-DD (31/01 + 1 mes = 28/02).
+const sumarMeses = (f, meses) => {
+  const [a, m, d] = f.split('-').map(Number), ultimo = new Date(Date.UTC(a, m - 1 + Number(meses) + 1, 0));
+  ultimo.setUTCDate(Math.min(d, ultimo.getUTCDate()));
+  return ultimo.toISOString().slice(0, 10);
+};
 
 function detalle(id) {
   if (id.startsWith('nombre:') || id === 'volver:') { verPersona = id.slice(7) || null; window.scrollTo(0, 0); return pintar().catch(fallo); }
