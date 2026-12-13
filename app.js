@@ -272,14 +272,89 @@ let verPersona = null;
 const prestamosDe = (q, sentido) => D.prestamos.filter(p => p.persona_id === q.id && p.sentido === sentido).map(p => ({ ...p, saldo: saldo(p) })).sort((a, b) => a.fecha.localeCompare(b.fecha));
 function cuenta(sentido, q) {
   const l = prestamosDe(q, sentido);
+  const abiertos = l.filter(p => p.saldo > 0);
   const otro = D.prestamos.filter(p => p.persona_id === q.id && p.sentido !== sentido && saldo(p) > 0);
-  const linea = p => fila(p.id, p.nota || 'Préstamo', dia(p.fecha) + ' · ' + hace(p.fecha), p.saldo > 0 ? plata(p.saldo, p.moneda) : 'Saldado', p.saldo < Number(p.monto) ? 'de ' + plata(p.monto, p.moneda) : '') +
-    D.pagos.filter(x => x.prestamo_id === p.id).map(x => `<p class="sub nota">Pagó ${plata(x.monto, p.moneda)} el ${dia(x.fecha)}</p>`).join('');
+  const debo = sentido === 'debo';
+  // Resumen: de lo que está abierto, cuánto era, cuánto se pagó y cuánto falta (un cuadro por moneda).
+  const resumen = ['UYU', 'USD'].filter(m => abiertos.some(p => p.moneda === m)).map(m => {
+    const de = abiertos.filter(p => p.moneda === m), era = de.reduce((t, p) => t + Number(p.monto), 0), falta = de.reduce((t, p) => t + p.saldo, 0);
+    return `<div class="resumen"><p><span>${debo ? 'Debías' : 'Debía'}</span><span>${plata(era, m)}</span></p><p><span>${debo ? 'Pagaste' : 'Pagó'}</span><span class="pagada">${plata(era - falta, m)}</span></p><p class="falta"><span>Falta</span><b>${plata(falta, m)}</b></p></div>`;
+  }).join('');
+  const movs = l.flatMap(p => [{ fecha: p.fecha, id: p.id, titulo: esInteres(p) ? p.nota : p.nota ? 'Préstamo · ' + p.nota : 'Préstamo', der: plata(p.monto, p.moneda), clase: '' },
+    ...D.pagos.filter(x => x.prestamo_id === p.id).map(x => ({ fecha: x.fecha, id: 'pago:' + x.id, titulo: debo ? 'Pagaste' : 'Pagó', der: '− ' + plata(x.monto, p.moneda), clase: 'pagada' }))])
+    .sort((a, b) => a.fecha.localeCompare(b.fecha));
   return fila('volver:', '‹ Volver a la lista', '', '') + `<h2>${esc(q.nombre)}${q.no_prestar ? ' ⛔' : ''}</h2>` +
-    totales([[sentido === 'me_deben' ? 'Te debe' : 'Le debés', montos(l.filter(p => p.saldo > 0), 'saldo')]]) +
-    (otro.length ? `<p class="sub nota">${sentido === 'me_deben' ? 'Además vos le debés' : 'Además te debe'}: ${otro.map(p => plata(saldo(p), p.moneda)).join(' y ')}</p>` : '') +
-    (l.length ? l.map(linea).join('') : '<p class="vacio">No tiene préstamos acá.</p>') +
-    fila('editar:' + q.id, 'Editar o borrar', 'Cambiar el nombre o borrar a esta persona', '');
+    (resumen || `<p class="vacio">${debo ? 'No le debés nada.' : 'No te debe nada.'}</p>`) +
+    (abiertos.length ? `<div class="pagar"><button class="si" data-pago="todo">${debo ? 'Pagué todo' : 'Pagó todo'}</button><button data-pago="parte">Adelanto</button></div><div class="pagar"><button data-pago="interes">Calcular interés</button></div>` : '') +
+    (otro.length ? `<p class="sub nota">${debo ? 'Además te debe' : 'Además vos le debés'}: ${otro.map(p => plata(saldo(p), p.moneda)).join(' y ')}</p>` : '') +
+    (movs.length ? '<h2>Movimientos</h2>' + movs.map(x => fila(x.id, x.titulo, dia(x.fecha), x.der, '', x.clase)).join('') : '') +
+    '<h2>Persona</h2>' + fila('editar:' + q.id, 'Editar o borrar', 'Cambiar el nombre o borrar a esta persona', '');
+}
+// Anota lo que pagó: va cubriendo los préstamos del más viejo al más nuevo.
+async function repartir(abiertos, monto, fecha) {
+  let resta = Math.round(monto * 100);
+  for (const p of abiertos) {
+    const va = Math.min(resta, Math.round(p.saldo * 100));
+    if (va <= 0) continue;
+    await db.ins('pagos', { prestamo_id: p.id, monto: va / 100, fecha });
+    resta -= va;
+  }
+}
+// Interés a pedido: solo calcula. Recién se suma a la cuenta si toca "Sumar a la cuenta" (entra como un movimiento más).
+const esInteres = p => (p.nota || '').startsWith('Interés');
+const calcInteres = (monto, pct, por, desde) => {
+  const dias = Math.max(0, Math.round((Date.parse(hoy()) - Date.parse(desde)) / 864e5));
+  return { dias, interes: Math.round(monto * pct / 100 * dias / (por === 'anio' ? 365 : 30) * 100) / 100 || 0 };
+};
+function calcularInteres(q) {
+  const todos = prestamosDe(q, tab), abiertos = todos.filter(p => p.saldo > 0);
+  const monedas = ['UYU', 'USD'].filter(m => abiertos.some(p => p.moneda === m));
+  if (!monedas.length) return;
+  // Se propone lo que falta sin contar intereses ya sumados (así no se cobra interés sobre interés),
+  // y desde el último interés sumado o, si no hubo, desde el préstamo más viejo sin saldar.
+  const base = m => Math.round(abiertos.filter(p => p.moneda === m && !esInteres(p)).reduce((t, p) => t + p.saldo, 0) * 100) / 100;
+  const desde = m => todos.filter(p => p.moneda === m && esInteres(p)).map(p => p.fecha).sort().pop() || abiertos.find(p => p.moneda === m).fecha;
+  const POR = `<div class="seg"><label><input type="radio" name="por" value="mes" checked><span>Por mes</span></label><label><input type="radio" name="por" value="anio"><span>Por año</span></label></div>`;
+  dialogo('Calcular interés · ' + q.nombre,
+    (monedas.length > 1 ? MONEDA : '') + MONTO + campo('pct', 'Porcentaje (%)', 'type="number" step="0.01" min="0.01" inputmode="decimal" required') + POR +
+    campo('desde', 'Desde', `type="date" max="${hoy()}" required`) + '<div id="interes"></div>',
+    [['Sumar a la cuenta', async f => {
+      const m = f.moneda || monedas[0], { dias, interes } = calcInteres(Number(f.monto), Number(f.pct), f.por, f.desde);
+      if (!(interes > 0)) throw new Error('El interés da cero: revisá el porcentaje y la fecha.');
+      if (!confirm(`¿Sumar ${plata(interes, m)} de interés a la cuenta de ${q.nombre}?`)) return false;
+      await db.ins('prestamos', { persona_id: q.id, sentido: tab, monto: interes, moneda: m, fecha: hoy(), nota: `Interés ${String(Number(f.pct)).replace('.', ',')} % ${f.por === 'anio' ? 'anual' : 'mensual'} (${dias} días)` });
+    }, 'si']]);
+  const el = x => dlg.querySelector(`[name="${x}"]`), form = dlg.querySelector('form');
+  const moneda = () => form.querySelector('[name="moneda"]:checked')?.value || monedas[0];
+  const mostrar = () => {
+    const monto = Number(el('monto').value), pct = Number(el('pct').value), f = el('desde').value, m = moneda();
+    if (!(monto > 0 && pct > 0 && f)) return void ($('#interes').innerHTML = '');
+    const { dias, interes } = calcInteres(monto, pct, form.querySelector('[name="por"]:checked').value, f);
+    $('#interes').innerHTML = `<div class="resumen"><p><span>Interés (${dias} días)</span><span>${plata(interes, m)}</span></p><p class="falta"><span>Total</span><b>${plata(monto + interes, m)}</b></p></div>`;
+  };
+  const poner = () => { el('monto').value = base(moneda()) || ''; el('desde').value = desde(moneda()) || ''; };
+  if (monedas.length > 1) form.querySelector(`[name="moneda"][value="${monedas[0]}"]`).checked = true;
+  poner();
+  form.addEventListener('input', mostrar);
+  form.addEventListener('change', e => { if (e.target.name === 'moneda') { if (!monedas.includes(moneda())) form.querySelector(`[name="moneda"][value="${monedas[0]}"]`).checked = true; poner(); } mostrar(); });
+}
+function anotarPago(que) {
+  const q = persona(verPersona), debo = tab === 'debo';
+  const abiertos = prestamosDe(q, tab).filter(p => p.saldo > 0);
+  const monedas = ['UYU', 'USD'].filter(m => abiertos.some(p => p.moneda === m));
+  if (que === 'interes') return calcularInteres(q);
+  if (!monedas.length) return;
+  const falta = m => Math.round(abiertos.filter(p => p.moneda === m).reduce((t, p) => t + p.saldo, 0) * 100) / 100;
+  const cuanto = monedas.map(m => plata(falta(m), m)).join(' y ');
+  const FECHA = campo('fecha', 'Fecha', `type="date" value="${hoy()}" required`);
+  if (que === 'todo') return dialogo(debo ? 'Le pagaste todo a ' + q.nombre : q.nombre + ' pagó todo', `<p>Se anota un pago de ${cuanto} y queda en cero.</p>` + FECHA,
+    [['Sí, anotar', async f => { for (const m of monedas) await repartir(abiertos.filter(p => p.moneda === m), falta(m), f.fecha); }, 'si']]);
+  dialogo('Adelanto · ' + q.nombre, `<p class="sub">Falta ${cuanto}.</p>` + MONTO + (monedas.length > 1 ? MONEDA : '') + FECHA,
+    [['Guardar', async f => {
+      const m = f.moneda || monedas[0];
+      if (Number(f.monto) > falta(m)) throw new Error('Falta solo ' + plata(falta(m), m) + '.');
+      await repartir(abiertos.filter(p => p.moneda === m), Number(f.monto), f.fecha);
+    }, 'si']]);
 }
 function vistaPrestamos(sentido) {
   const abierta = D.personas.find(x => x.id === verPersona);
@@ -502,6 +577,10 @@ function nuevoPrestamo(sentido) {
 function detalle(id) {
   if (id.startsWith('nombre:') || id === 'volver:') { verPersona = id.slice(7) || null; window.scrollTo(0, 0); return pintar().catch(fallo); }
   if (id.startsWith('editar:')) return editarNombre(persona(id.slice(7)));
+  if (id.startsWith('pago:')) {
+    const x = D.pagos.find(x => x.id === id.slice(5)), p = D.prestamos.find(p => p.id === x.prestamo_id);
+    return dialogo('Pago de ' + plata(x.monto, p.moneda), `<p>Anotado el ${dia(x.fecha)}.</p><p class="sub">Si lo anotaste mal, borralo y volvé a anotarlo.</p>`, [borrar('pagos', x.id)]);
+  }
   if (id.startsWith('persona:')) {
     const q = persona(id.slice(8));
     return dialogo(q.nombre, `<p>${esc(q.motivo || 'Sin motivo anotado.')}</p>`, [['Quitar la marca', () => db.upd('personas', q.id, { no_prestar: false, motivo: null }), 'si']]);
@@ -638,7 +717,7 @@ $('#volver').onclick = () => { location.hash = ATRAS(tab); };
 $('#mas').onclick = () => NUEVO[tab]();
 $('#irinicio').onclick = () => { location.hash = 'inicio'; };
 $('#salir').onclick = () => pantallaClave();
-main.addEventListener('click', e => { if (e.target.closest('#exportar')) return exportarResumen(); const cb = e.target.closest('[data-cat]'); if (cb) { catSel = cb.dataset.cat; location.hash = 'categoria'; return; } const f = e.target.closest('.fila'); if (f?.dataset.id) detalle(f.dataset.id); });
+main.addEventListener('click', e => { if (e.target.closest('#exportar')) return exportarResumen(); const pg = e.target.closest('[data-pago]'); if (pg) return anotarPago(pg.dataset.pago); const cb = e.target.closest('[data-cat]'); if (cb) { catSel = cb.dataset.cat; location.hash = 'categoria'; return; } const f = e.target.closest('.fila'); if (f?.dataset.id) detalle(f.dataset.id); });
 main.addEventListener('change', e => { if (e.target.id === 'foto' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; gastoDesdeFoto(f); } });
 main.addEventListener('input', e => { if (e.target.id === 'q') { consulta = e.target.value; $('#resultados').innerHTML = resultadosBusqueda(); } });
 main.addEventListener('change', e => {
