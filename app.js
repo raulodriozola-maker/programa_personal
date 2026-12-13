@@ -289,7 +289,7 @@ function cuenta(sentido, q) {
     (resumen || `<p class="vacio">${debo ? 'No le debés nada.' : 'No te debe nada.'}</p>`) +
     (abiertos.length ? `<div class="pagar"><button class="si" data-pago="todo">${debo ? 'Pagué todo' : 'Pagó todo'}</button><button data-pago="parte">Adelanto</button></div><div class="pagar"><button data-pago="interes">Calcular interés</button></div>` : '') +
     (otro.length ? `<p class="sub nota">${debo ? 'Además te debe' : 'Además vos le debés'}: ${otro.map(p => plata(saldo(p), p.moneda)).join(' y ')}</p>` : '') +
-    (movs.length ? '<h2>Movimientos</h2>' + movs.map(x => fila(x.id, x.titulo, dia(x.fecha), x.der, '', x.clase)).join('') : '') +
+    (movs.length ? '<h2>Movimientos</h2><p class="sub nota">Tocá uno para borrarlo o corregirlo.</p>' + movs.map(x => fila(x.id, x.titulo, dia(x.fecha), x.der, '', x.clase)).join('') : '') +
     '<h2>Persona</h2>' + fila('editar:' + q.id, 'Editar o borrar', 'Cambiar el nombre o borrar a esta persona', '');
 }
 // Anota lo que pagó: va cubriendo los préstamos del más viejo al más nuevo.
@@ -639,7 +639,11 @@ function detalle(id) {
     }, 'si']] : []),
     ['Editar', () => { editarPrestamo(p, q); return false; }],
     ['No prestarle ⛔', f => db.upd('personas', q.id, { no_prestar: true, motivo: f.motivo || null })],
-    borrar('prestamos', id)]);
+    ['Borrar', async () => {
+      const n = D.pagos.filter(x => x.prestamo_id === id).length;
+      if (!confirm(`¿Borrar ${esInteres(p) ? 'este interés' : 'este préstamo'} de ${plata(p.monto, p.moneda)}?${n ? `\n\nTambién se ${n === 1 ? 'borra su pago' : 'borran sus ' + n + ' pagos'}.` : ''}\n\nNo se puede deshacer.`)) return false;
+      await db.del('prestamos', id);
+    }]]);
 }
 
 // ---------- Exportar: resumen del mes por casa, en un CSV que abre Excel ----------
