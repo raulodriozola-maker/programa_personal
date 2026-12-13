@@ -268,10 +268,24 @@ const VISTAS = {
 };
 
 // Pestaña abierta dentro de "Me deben" / "Debo yo": los préstamos, o los nombres (para editarlos o borrarlos).
-let verNombres = false;
+let verNombres = false, verPersona = null; // verPersona: la cuenta abierta al tocar un nombre
+// Cuenta de una persona: cuánto falta, sus préstamos (tocar uno para pagar o corregir) y los pagos.
+function cuenta(sentido, q) {
+  const l = D.prestamos.filter(p => p.persona_id === q.id && p.sentido === sentido).map(p => ({ ...p, saldo: saldo(p) })).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const otro = D.prestamos.filter(p => p.persona_id === q.id && p.sentido !== sentido && saldo(p) > 0);
+  const linea = p => fila(p.id, p.nota || 'Préstamo', dia(p.fecha) + ' · ' + hace(p.fecha), p.saldo > 0 ? plata(p.saldo, p.moneda) : 'Saldado', p.saldo < Number(p.monto) ? 'de ' + plata(p.monto, p.moneda) : '') +
+    D.pagos.filter(x => x.prestamo_id === p.id).map(x => `<p class="sub nota">Pagó ${plata(x.monto, p.moneda)} el ${dia(x.fecha)}</p>`).join('');
+  return fila('volver:', '‹ Todos los nombres', '', '') + `<h2>${esc(q.nombre)}${q.no_prestar ? ' ⛔' : ''}</h2>` +
+    totales([[sentido === 'me_deben' ? 'Te debe' : 'Le debés', montos(l.filter(p => p.saldo > 0), 'saldo')]]) +
+    (otro.length ? `<p class="sub nota">${sentido === 'me_deben' ? 'Además vos le debés' : 'Además te debe'}: ${otro.map(p => plata(saldo(p), p.moneda)).join(' y ')}</p>` : '') +
+    (l.length ? l.map(linea).join('') : '<p class="vacio">No tiene préstamos acá.</p>') +
+    fila('editar:' + q.id, 'Editar o borrar', 'Cambiar el nombre o borrar a esta persona', '');
+}
 function vistaPrestamos(sentido) {
   const boton = (v, t) => `<label><input type="radio" name="pest" value="${v}"${(v === 'nombres') === verNombres ? ' checked' : ''}><span>${t}</span></label>`;
   const pestanas = `<div class="seg pestanas">${boton('prestamos', 'Préstamos')}${boton('nombres', 'Nombres')}</div>`;
+  const abierta = verNombres && D.personas.find(x => x.id === verPersona);
+  if (abierta) return pestanas + cuenta(sentido, abierta);
   if (verNombres) return pestanas + (nombres(sentido) || '<p class="vacio">Todavía no hay nombres.</p>');
   const l = D.prestamos.filter(p => p.sentido === sentido).map(p => ({ ...p, saldo: saldo(p) })).sort((a, b) => a.fecha.localeCompare(b.fecha));
   const linea = p => {
@@ -285,13 +299,15 @@ function vistaPrestamos(sentido) {
     (abiertos.length ? grupo('Pendientes', abiertos) : '<p class="vacio">No hay nada pendiente.</p>') + grupo('Saldados', l.filter(p => p.saldo <= 0)) +
     (no.length ? '<h2>No prestarles ⛔</h2>' + no.map(p => fila('persona:' + p.id, p.nombre, p.motivo || '', 'Quitar')).join('') : '');
 }
-// Lista de nombres para cambiarlos o borrarlos. En "Me deben" están todos; en "Debo yo", solo a quienes se les debió algo.
+// Lista de nombres; al tocar uno se abre su cuenta. En "Me deben" están todos; en "Debo yo", solo a quienes se les debió algo.
 function nombres(sentido) {
   const gente = D.personas.filter(q => sentido === 'me_deben' || D.prestamos.some(p => p.persona_id === q.id && p.sentido === sentido))
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
-  return gente.length ? '<p class="sub nota">Tocá un nombre para cambiarlo o borrarlo.</p>' + gente.map(q => {
-    const n = D.prestamos.filter(p => p.persona_id === q.id).length;
-    return fila('nombre:' + q.id, q.nombre, n === 1 ? '1 préstamo' : n + ' préstamos', 'Editar');
+  return gente.length ? '<p class="sub nota">Tocá un nombre para ver su cuenta.</p>' + gente.map(q => {
+    const suyos = D.prestamos.filter(p => p.persona_id === q.id && p.sentido === sentido).map(p => ({ ...p, saldo: saldo(p) }));
+    const abiertos = suyos.filter(p => p.saldo > 0);
+    return fila('nombre:' + q.id, q.nombre, suyos.length === 1 ? '1 préstamo' : suyos.length + ' préstamos',
+      abiertos.length ? ['UYU', 'USD'].map(m => [m, abiertos.filter(p => p.moneda === m).reduce((s, p) => s + p.saldo, 0)]).filter(([, t]) => t > 0).map(([m, t]) => plata(t, m)).join(' · ') : 'Nada pendiente');
   }).join('') : '';
 }
 function editarNombre(q) {
@@ -493,7 +509,8 @@ function nuevoPrestamo(sentido) {
 }
 
 function detalle(id) {
-  if (id.startsWith('nombre:')) return editarNombre(persona(id.slice(7)));
+  if (id.startsWith('nombre:') || id === 'volver:') { verPersona = id.slice(7) || null; window.scrollTo(0, 0); return pintar().catch(fallo); }
+  if (id.startsWith('editar:')) return editarNombre(persona(id.slice(7)));
   if (id.startsWith('persona:')) {
     const q = persona(id.slice(8));
     return dialogo(q.nombre, `<p>${esc(q.motivo || 'Sin motivo anotado.')}</p>`, [['Quitar la marca', () => db.upd('personas', q.id, { no_prestar: false, motivo: null }), 'si']]);
@@ -625,12 +642,12 @@ dlg.addEventListener('change', e => {
   if (!c.hidden) c.querySelector('input').focus();
 });
 // La pantalla va en la dirección, así el gesto o botón de "atrás" también vuelve.
-window.addEventListener('hashchange', () => { if (!PRUEBA && !ses) return; verNombres = false; tab = deLaDireccion(); dlg.close(); window.scrollTo(0, 0); pintar().catch(fallo); });
+window.addEventListener('hashchange', () => { if (!PRUEBA && !ses) return; verNombres = false; verPersona = null; tab = deLaDireccion(); dlg.close(); window.scrollTo(0, 0); pintar().catch(fallo); });
 $('#volver').onclick = () => { location.hash = ATRAS(tab); };
 $('#mas').onclick = () => NUEVO[tab]();
 $('#salir').onclick = () => pantallaClave();
 main.addEventListener('click', e => { if (e.target.closest('#exportar')) return exportarResumen(); const cb = e.target.closest('[data-cat]'); if (cb) { catSel = cb.dataset.cat; location.hash = 'categoria'; return; } const f = e.target.closest('.fila'); if (f?.dataset.id) detalle(f.dataset.id); });
-main.addEventListener('change', e => { if (e.target.name === 'pest') { verNombres = e.target.value === 'nombres'; pintar().catch(fallo); } });
+main.addEventListener('change', e => { if (e.target.name === 'pest') { verNombres = e.target.value === 'nombres'; verPersona = null; pintar().catch(fallo); } });
 main.addEventListener('change', e => { if (e.target.id === 'foto' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; gastoDesdeFoto(f); } });
 main.addEventListener('input', e => { if (e.target.id === 'q') { consulta = e.target.value; $('#resultados').innerHTML = resultadosBusqueda(); } });
 main.addEventListener('change', e => {
