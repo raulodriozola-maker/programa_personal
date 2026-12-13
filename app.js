@@ -62,6 +62,7 @@ function datosDePrueba() {
     del: async (x, id) => {
       t[x] = t[x].filter(f => f.id !== id);
       if (x === 'prestamos') t.pagos = t.pagos.filter(p => p.prestamo_id !== id);
+      if (x === 'personas') { const suyos = t.prestamos.filter(p => p.persona_id === id).map(p => p.id); t.prestamos = t.prestamos.filter(p => p.persona_id !== id); t.pagos = t.pagos.filter(p => !suyos.includes(p.prestamo_id)); }
     },
   };
 }
@@ -187,7 +188,7 @@ const VISTAS = {
   gastos() {
     const l = gastosDelMes(), tipos = new Set(l.map(g => g.categoria)).size;
     return cabecera() + totales([[casa ? 'Gastado en ' + PROP[casa] : 'Gastado en el mes', sumas(l, 'monto')]]) + aproximado(l) +
-      '<label class="foto-factura">📷 Sacar foto a una factura<input id="foto" type="file" accept="image/*" capture="environment" hidden></label>' +
+      '<label class="foto-factura">📷 Foto de una factura (sacar o elegir)<input id="foto" type="file" accept="image/*" hidden></label>' +
       `<a class="boton-cat" href="#categorias"><b>Categorías</b><span>${tipos ? tipos + (tipos === 1 ? ' tipo de gasto' : ' tipos de gasto') + ' este mes' : 'No hay gastos este mes'}</span></a>` +
       '<div class="atajos"><a class="exportar" href="#buscar">Buscar</a><a class="exportar" href="#graficos">Gráficos</a><a class="exportar" href="#repetidos">Se repiten</a><button id="exportar" class="exportar">Excel</button></div>';
   },
@@ -277,7 +278,33 @@ function vistaPrestamos(sentido) {
   const no = sentido === 'me_deben' ? D.personas.filter(p => p.no_prestar) : [];
   return totales([[PANTALLAS[sentido], sumas(abiertos, 'saldo')]]) +
     (abiertos.length ? grupo('Pendientes', abiertos) : '<p class="vacio">No hay nada pendiente.</p>') + grupo('Saldados', l.filter(p => p.saldo <= 0)) +
-    (no.length ? '<h2>No prestarles ⛔</h2>' + no.map(p => fila('persona:' + p.id, p.nombre, p.motivo || '', 'Quitar')).join('') : '');
+    (no.length ? '<h2>No prestarles ⛔</h2>' + no.map(p => fila('persona:' + p.id, p.nombre, p.motivo || '', 'Quitar')).join('') : '') +
+    nombres(sentido);
+}
+// Lista de nombres para cambiarlos o borrarlos. En "Me deben" están todos; en "Debo yo", solo a quienes se les debió algo.
+function nombres(sentido) {
+  const gente = D.personas.filter(q => sentido === 'me_deben' || D.prestamos.some(p => p.persona_id === q.id && p.sentido === sentido))
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  return gente.length ? '<h2>Nombres</h2>' + gente.map(q => {
+    const n = D.prestamos.filter(p => p.persona_id === q.id).length;
+    return fila('nombre:' + q.id, q.nombre, n === 1 ? '1 préstamo' : n + ' préstamos', 'Editar');
+  }).join('') : '';
+}
+function editarNombre(q) {
+  const suyos = D.prestamos.filter(p => p.persona_id === q.id), abiertos = suyos.filter(p => saldo(p) > 0).length;
+  dialogo('Nombre', campo('nombre', 'Nombre', 'required autocomplete="off"'),
+    [['Guardar', async f => {
+      const nombre = f.nombre.trim();
+      if (!nombre) throw new Error('Escribí el nombre.');
+      if (D.personas.some(x => x.id !== q.id && x.nombre.toLowerCase() === nombre.toLowerCase())) throw new Error('Ya hay otra persona con ese nombre.');
+      await db.upd('personas', q.id, { nombre });
+    }, 'si'],
+    ['Borrar', async () => {
+      const aviso = suyos.length ? `\n\nTambién se borran sus préstamos y pagos (${suyos.length === 1 ? '1 préstamo' : suyos.length + ' préstamos'}${abiertos ? ', ' + abiertos + ' sin saldar' : ''}).` : '';
+      if (!confirm(`¿Borrar a ${q.nombre}?${aviso}\n\nNo se puede deshacer.`)) return false;
+      await db.del('personas', q.id);
+    }]]);
+  dlg.querySelector('[name="nombre"]').value = q.nombre;
 }
 
 // Carga como gasto lo que se repite cada mes y ya le tocó (una sola vez por mes, aunque se abra en dos lados a la vez).
@@ -462,6 +489,7 @@ function nuevoPrestamo(sentido) {
 }
 
 function detalle(id) {
+  if (id.startsWith('nombre:')) return editarNombre(persona(id.slice(7)));
   if (id.startsWith('persona:')) {
     const q = persona(id.slice(8));
     return dialogo(q.nombre, `<p>${esc(q.motivo || 'Sin motivo anotado.')}</p>`, [['Quitar la marca', () => db.upd('personas', q.id, { no_prestar: false, motivo: null }), 'si']]);
