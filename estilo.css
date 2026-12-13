@@ -81,6 +81,9 @@ a.fila { text-decoration: none; }
 
 #mas { position: fixed; right: 20px; bottom: calc(env(safe-area-inset-bottom) + 20px); width: 58px; height: 58px; border-radius: 50%; border: 0; background: var(--acento); color: var(--sobre); font-size: 30px; line-height: 1; box-shadow: 0 8px 22px #0006; cursor: pointer; transition: transform .15s; }
 #mas:active { transform: scale(.92); }
+/* Inicio al alcance del pulgar, abajo a la izquierda */
+#irinicio { position: fixed; left: 20px; bottom: calc(env(safe-area-inset-bottom) + 23px); height: 52px; padding: 0 22px; border-radius: 26px; border: 1px solid var(--linea); background: var(--caja); color: var(--acento); font: inherit; font-size: 17px; font-weight: 700; box-shadow: 0 8px 22px #0003; cursor: pointer; }
+#irinicio:active { transform: scale(.95); }
 [hidden] { display: none !important; }
 
 /* Formularios */
