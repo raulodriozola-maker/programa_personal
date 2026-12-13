@@ -267,7 +267,12 @@ const VISTAS = {
   },
 };
 
+// Pestaña abierta dentro de "Me deben" / "Debo yo": los préstamos, o los nombres (para editarlos o borrarlos).
+let verNombres = false;
 function vistaPrestamos(sentido) {
+  const boton = (v, t) => `<label><input type="radio" name="pest" value="${v}"${(v === 'nombres') === verNombres ? ' checked' : ''}><span>${t}</span></label>`;
+  const pestanas = `<div class="seg pestanas">${boton('prestamos', 'Préstamos')}${boton('nombres', 'Nombres')}</div>`;
+  if (verNombres) return pestanas + (nombres(sentido) || '<p class="vacio">Todavía no hay nombres.</p>');
   const l = D.prestamos.filter(p => p.sentido === sentido).map(p => ({ ...p, saldo: saldo(p) })).sort((a, b) => a.fecha.localeCompare(b.fecha));
   const linea = p => {
     const q = persona(p.persona_id);
@@ -276,16 +281,15 @@ function vistaPrestamos(sentido) {
   const grupo = (titulo, lista) => lista.length ? `<h2>${titulo}</h2>` + lista.map(linea).join('') : '';
   const abiertos = l.filter(p => p.saldo > 0);
   const no = sentido === 'me_deben' ? D.personas.filter(p => p.no_prestar) : [];
-  return totales([[PANTALLAS[sentido], sumas(abiertos, 'saldo')]]) +
+  return pestanas + totales([[PANTALLAS[sentido], sumas(abiertos, 'saldo')]]) +
     (abiertos.length ? grupo('Pendientes', abiertos) : '<p class="vacio">No hay nada pendiente.</p>') + grupo('Saldados', l.filter(p => p.saldo <= 0)) +
-    (no.length ? '<h2>No prestarles ⛔</h2>' + no.map(p => fila('persona:' + p.id, p.nombre, p.motivo || '', 'Quitar')).join('') : '') +
-    nombres(sentido);
+    (no.length ? '<h2>No prestarles ⛔</h2>' + no.map(p => fila('persona:' + p.id, p.nombre, p.motivo || '', 'Quitar')).join('') : '');
 }
 // Lista de nombres para cambiarlos o borrarlos. En "Me deben" están todos; en "Debo yo", solo a quienes se les debió algo.
 function nombres(sentido) {
   const gente = D.personas.filter(q => sentido === 'me_deben' || D.prestamos.some(p => p.persona_id === q.id && p.sentido === sentido))
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
-  return gente.length ? '<h2>Nombres</h2>' + gente.map(q => {
+  return gente.length ? '<p class="sub nota">Tocá un nombre para cambiarlo o borrarlo.</p>' + gente.map(q => {
     const n = D.prestamos.filter(p => p.persona_id === q.id).length;
     return fila('nombre:' + q.id, q.nombre, n === 1 ? '1 préstamo' : n + ' préstamos', 'Editar');
   }).join('') : '';
@@ -621,11 +625,12 @@ dlg.addEventListener('change', e => {
   if (!c.hidden) c.querySelector('input').focus();
 });
 // La pantalla va en la dirección, así el gesto o botón de "atrás" también vuelve.
-window.addEventListener('hashchange', () => { if (!PRUEBA && !ses) return; tab = deLaDireccion(); dlg.close(); window.scrollTo(0, 0); pintar().catch(fallo); });
+window.addEventListener('hashchange', () => { if (!PRUEBA && !ses) return; verNombres = false; tab = deLaDireccion(); dlg.close(); window.scrollTo(0, 0); pintar().catch(fallo); });
 $('#volver').onclick = () => { location.hash = ATRAS(tab); };
 $('#mas').onclick = () => NUEVO[tab]();
 $('#salir').onclick = () => pantallaClave();
 main.addEventListener('click', e => { if (e.target.closest('#exportar')) return exportarResumen(); const cb = e.target.closest('[data-cat]'); if (cb) { catSel = cb.dataset.cat; location.hash = 'categoria'; return; } const f = e.target.closest('.fila'); if (f?.dataset.id) detalle(f.dataset.id); });
+main.addEventListener('change', e => { if (e.target.name === 'pest') { verNombres = e.target.value === 'nombres'; pintar().catch(fallo); } });
 main.addEventListener('change', e => { if (e.target.id === 'foto' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; gastoDesdeFoto(f); } });
 main.addEventListener('input', e => { if (e.target.id === 'q') { consulta = e.target.value; $('#resultados').innerHTML = resultadosBusqueda(); } });
 main.addEventListener('change', e => {
