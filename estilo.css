@@ -49,11 +49,11 @@ main { max-width: 760px; margin: 0 auto; padding: 12px 14px 110px; }
 .tarjeta:focus-visible { outline: 2px solid var(--t); outline-offset: 2px; }
 .icono { position: relative; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; color: var(--t); background: color-mix(in srgb, var(--t) 24%, var(--caja)); }
 .icono svg { width: 28px; height: 28px; }
-/* Botoncito dentro de cada botón de inicio: rojo si hay algo pendiente, verde si está al día */
-.estado { position: relative; display: block; margin-top: 8px; padding: 7px 10px; border-radius: 12px; text-align: center; font-size: 14px; font-weight: 700; color: var(--sobre); }
+/* Punto redondo dentro de cada botón de inicio: rojo si hay algo pendiente, verde si está al día */
+.estado { position: absolute; top: 16px; right: 16px; width: 22px; height: 22px; border-radius: 50%; }
 .estado.rojo { background: var(--alerta); }
 .estado.verde { background: var(--ok); }
-.tarjeta.ancha .estado { margin: 0 0 0 auto; min-width: 96px; }
+.tarjeta.ancha .estado { position: relative; top: 0; right: 0; margin-left: auto; }
 .nombre { position: relative; font-size: 17px; font-weight: 650; letter-spacing: -.01em; }
 .monto { position: relative; display: flex; flex-direction: column; margin-top: 2px; }
 .monto b { font-size: 21px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1.2; }

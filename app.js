@@ -229,21 +229,22 @@ const VISTAS = {
   },
   inicio() {
     const abiertos = s => D.prestamos.filter(p => p.sentido === s).map(p => ({ ...p, saldo: saldo(p) })).filter(p => p.saldo > 0);
-    const pend = D.facturas.filter(f => !f.pagada && f.estado !== 'confirmar' && f.estado !== 'descartada');
     const av = datosAvisos(), hayAvisos = av.atender.length + av.novedades.length > 0;
     // Sin cifras: cada botón dice si tiene algo pendiente (rojo) o está al día (verde)
-    const porConfirmar = D.facturas.some(f => f.estado === 'confirmar' && !f.pagada);
+    // Una factura pone rojo recién el día que vence (o si ya venció); antes cuenta como al día
+    const vencida = D.facturas.some(f => !f.pagada && f.estado !== 'descartada' && f.vence && f.vence <= hoy());
+    const atrasado = vencida || av.atender.some(a => a[0] === 'me_deben' || a[0] === 'debo');
     const hora = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Montevideo', hour: '2-digit', hour12: false }).format(new Date()));
     const fechaHoy = new Intl.DateTimeFormat('es-UY', { timeZone: 'America/Montevideo', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
     let i = 0;
-    const estado = pendiente => `<span class="estado ${pendiente ? 'rojo' : 'verde'}">${pendiente ? 'Pendiente' : 'Al día'}</span>`;
+    const estado = pendiente => `<span class="estado ${pendiente ? 'rojo' : 'verde'}" role="img" aria-label="${pendiente ? 'pendiente' : 'al día'}"></span>`;
     const tarjeta = (a, nombre, icono, color, pendiente) => `<a class="tarjeta" href="#${a}" style="--t:${color};--i:${i++}"><span class="icono">${ICONOS[icono]}</span><span class="nombre">${nombre}</span>${estado(pendiente)}</a>`;
     return `<section class="hero"><p class="fecha">${esc(fechaHoy)}</p><p class="cambio" id="cambio">${cambioTexto()}</p><p class="saludo">${hora < 6 ? 'Buenas noches' : hora < 13 ? 'Buenos días' : hora < 20 ? 'Buenas tardes' : 'Buenas noches'}</p></section><div class="tarjetas">` +
       tarjeta('gastos', 'Gastos', 'billetera', 'var(--c-gastos)', false) +
       tarjeta('me_deben', 'Me deben', 'recibo_plata', 'var(--c-me)', abiertos('me_deben').length > 0) +
       tarjeta('debo', 'Debo yo', 'paga_plata', 'var(--c-debo)', abiertos('debo').length > 0) +
-      tarjeta('facturas', 'Facturas', 'factura', 'var(--c-fact)', pend.length > 0 || porConfirmar) +
-      `<a class="tarjeta ancha" href="#avisos" style="--t:${av.atender.length ? 'var(--alerta)' : 'var(--ok)'};--i:${i++}"><span class="icono">${hayAvisos ? ICONOS.campana : ICONOS.ok}</span><span class="nombre">Avisos</span>${estado(av.atender.length > 0)}</a>` +
+      tarjeta('facturas', 'Facturas', 'factura', 'var(--c-fact)', vencida) +
+      `<a class="tarjeta ancha" href="#avisos" style="--t:${atrasado ? 'var(--alerta)' : 'var(--ok)'};--i:${i++}"><span class="icono">${hayAvisos ? ICONOS.campana : ICONOS.ok}</span><span class="nombre">Avisos</span>${estado(atrasado)}</a>` +
       '</div>';
   },  avisos() {
     const { atender, novedades } = datosAvisos();
