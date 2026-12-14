@@ -69,7 +69,7 @@ function datosDePrueba() {
 const db = PRUEBA ? datosDePrueba() : remoto;
 
 // ---------- Pantallas ----------
-const PANTALLAS = { inicio: 'Mis Cuentas', gastos: 'Gastos', me_deben: 'Me deben', debo: 'Debo yo', facturas: 'Facturas', avisos: 'Avisos', repetidos: 'Se repiten cada mes', graficos: 'Gráficos', buscar: 'Buscar', categorias: 'Categorías', categoria: 'Categoría' };
+const PANTALLAS = { inicio: 'Mis Cuentas', gastos: 'Gastos', me_deben: 'Me deben', debo: 'Debo yo', facturas: 'Facturas', avisos: 'Avisos', repetidos: 'Se repiten cada mes', graficos: 'Gráficos', buscar: 'Buscar', categorias: 'Categorías', categoria: 'Categoría', dolar: 'Dólar' };
 const SUBPANTALLAS = ['repetidos', 'graficos', 'categorias', 'categoria', 'buscar'];
 const ATRAS = tab => tab === 'categoria' ? 'categorias' : SUBPANTALLAS.includes(tab) ? 'gastos' : 'inicio'; // cuelgan de Gastos: el "volver" va a Gastos
 const deLaDireccion = () => { const h = location.hash.slice(1); return Object.hasOwn(PANTALLAS, h) && !(h === 'categoria' && !catSel) ? h : 'inicio'; };
@@ -89,6 +89,7 @@ const ICONOS = {
   recibo_plata: svg('<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-7 7M9 8.5v6.5h6.5"/>'),
   paga_plata: svg('<circle cx="12" cy="12" r="9"/><path d="M8.5 15.5l7-7M9 8.5h6.5V15"/>'),
   factura: svg('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>'),
+  dolar: svg('<path d="M12 3v18M16.5 7.5c-.8-1.500-2.500-2.200-4.500-2.200-2.500 0-4.300 1.300-4.300 3.300 0 4.500 9 2.200 9 6.800 0 2-1.900 3.300-4.600 3.300-2.200 0-4-.9-4.800-2.500"/>'),
   ok: svg('<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.5"/>'),
   campana: svg('<path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7"/><path d="M10 20a2 2 0 0 0 4 0"/>'),
   duda: svg('<circle cx="12" cy="12" r="9"/><path d="M9.6 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1.1.8-1.1 1.5M12 17h.01"/>'),
@@ -245,6 +246,7 @@ const VISTAS = {
       tarjeta('debo', 'Debo yo', 'paga_plata', 'var(--c-debo)', abiertos('debo').length > 0) +
       tarjeta('facturas', 'Facturas', 'factura', 'var(--c-fact)', vencida) +
       `<a class="tarjeta ancha" href="#avisos" style="--t:${atrasado ? 'var(--alerta)' : 'var(--ok)'};--i:${i++}"><span class="icono">${hayAvisos ? ICONOS.campana : ICONOS.ok}</span><span class="nombre">Avisos</span>${estado(atrasado)}</a>` +
+      `<a class="tarjeta ancha" href="#dolar" style="--t:var(--c-me);--i:${i++}"><span class="icono">${ICONOS.dolar}</span><span class="nombre">Dólar</span></a>` +
       '</div>';
   },  avisos() {
     const { atender, novedades } = datosAvisos();
@@ -252,6 +254,7 @@ const VISTAS = {
     return (atender.length ? '<h2>Para atender</h2>' + atender.map(filaLink).join('') : '') + (novedades.length ? '<h2>Novedades</h2>' + novedades.map(filaLink).join('') : '') +
       (atender.length || novedades.length ? '' : '<p class="vacio">Todo al día. No hay avisos.</p>');
   },
+  dolar: () => vistaDolar(),
   me_deben: () => vistaPrestamos('me_deben'),
   debo: () => vistaPrestamos('debo'),
   facturas() {
@@ -439,6 +442,70 @@ async function traerCambio() {
   if (el) el.innerHTML = cambioTexto();
 }
 
+// ---------- Dólar: cotización del BCU y cómo se movió en la última semana, el último mes o el último año ----------
+let rango = 'mes', puntos = [];
+const DIAS_RANGO = { semana: 7, mes: 30, anio: 365 };
+const pesos = v => '$ ' + v.toLocaleString('es-UY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function historiaDolar() {
+  try { return JSON.parse(localStorage.getItem('dolar_hist')); } catch { return null; }
+}
+async function traerHistoria() {
+  if (historiaDolar()?.visto === hoy()) return;
+  try {
+    const r = await fetch(FUENTE_CAMBIO + '?limit=400'); // unos 400 días hábiles: alcanza para el año
+    if (!r.ok) throw new Error('sin historia');
+    const datos = (await r.json()).data.map(x => [x.date, Number(x.value)]).filter(x => x[1] > 0).sort((a, b) => a[0].localeCompare(b[0]));
+    if (!datos.length) throw new Error('sin historia');
+    localStorage.setItem('dolar_hist', JSON.stringify({ visto: hoy(), datos }));
+  } catch {
+    if (!historiaDolar() && $('#dolar-espera')) $('#dolar-espera').textContent = 'No se pudo traer el dólar. Revisá la conexión y volvé a entrar.';
+    return;
+  }
+  if (tab === 'dolar') pintar().catch(fallo);
+}
+// Los días del período elegido, contados desde el último dato.
+function tramoDolar(datos) {
+  const desde = new Date(Date.parse(datos.at(-1)[0]) - DIAS_RANGO[rango] * 864e5).toISOString().slice(0, 10);
+  return datos.filter(x => x[0] >= desde);
+}
+const fechaCorta = f => rango === 'anio' ? MESES[Number(f.slice(5, 7)) - 1] + ' ' + f.slice(2, 4) : dia(f).slice(0, 5);
+function graficoDolar(l) {
+  const valores = l.map(x => x[1]), min = Math.min(...valores), max = Math.max(...valores), aire = (max - min) * .1 || .5;
+  const W = 340, H = 190, izq = 38, der = 8, arriba = 10, abajo = 22, t0 = Date.parse(l[0][0]), t1 = Date.parse(l.at(-1)[0]);
+  const x = f => izq + (t1 === t0 ? .5 : (Date.parse(f) - t0) / (t1 - t0)) * (W - izq - der);
+  const y = v => arriba + (max + aire - v) / (max - min + 2 * aire) * (H - arriba - abajo);
+  puntos = l.map(([f, v]) => ({ f, v, x: x(f), y: y(v) }));
+  const linea = puntos.map((p, i) => (i ? 'L' : 'M') + p.x.toFixed(1) + ' ' + p.y.toFixed(1)).join('');
+  const guias = [max, (max + min) / 2, min].filter((v, i, a) => a.indexOf(v) === i).map(v => `<line class="d-guia" x1="${izq}" x2="${W - der}" y1="${y(v)}" y2="${y(v)}"/><text class="g-mes" x="${izq - 5}" y="${y(v) + 3}" text-anchor="end">${v.toFixed(2).replace('.', ',')}</text>`).join('');
+  const marcas = [0, Math.floor((l.length - 1) / 2), l.length - 1].filter((v, i, a) => a.indexOf(v) === i)
+    .map((n, i, a) => `<text class="g-mes" x="${puntos[n].x}" y="${H - 6}" text-anchor="${i === 0 ? 'start' : i === a.length - 1 ? 'end' : 'middle'}">${fechaCorta(l[n][0])}</text>`).join('');
+  const fin = puntos.at(-1);
+  return `<div class="grafico"><svg id="graf-dolar" viewBox="0 0 ${W} ${H}" role="img" aria-label="Dólar entre ${pesos(min)} y ${pesos(max)}; último ${pesos(fin.v)}">${guias}` +
+    `<path class="d-linea" d="${linea}"/><circle class="d-punto" id="d-punto" cx="${fin.x}" cy="${fin.y}" r="4.5"/>${marcas}</svg>` +
+    `<p class="sub d-lectura" id="d-lectura">Tocá el gráfico para ver un día.</p></div>`;
+}
+function verDiaDolar(e) {
+  const g = $('#graf-dolar');
+  if (!g || !puntos.length) return;
+  const caja = g.getBoundingClientRect(), x = (e.clientX - caja.left) / caja.width * g.viewBox.baseVal.width;
+  const p = puntos.reduce((a, b) => Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a);
+  $('#d-punto').setAttribute('cx', p.x); $('#d-punto').setAttribute('cy', p.y);
+  $('#d-lectura').innerHTML = `${dia(p.f)}: <b>${pesos(p.v)}</b>`;
+}
+function vistaDolar() {
+  const rangos = `<div class="seg">${[['semana', 'Semana'], ['mes', 'Mes'], ['anio', 'Año']].map(([v, t]) => `<label><input type="radio" name="rango" value="${v}"${rango === v ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
+  const h = historiaDolar();
+  if (!h?.datos?.length) return '<p class="vacio" id="dolar-espera">Trayendo el dólar…</p>';
+  const l = tramoDolar(h.datos), [fecha, valor] = l.at(-1), cambio = valor - l[0][1], pct = cambio / l[0][1] * 100;
+  const signo = cambio > 0.004 ? '▲ subió ' : cambio < -0.004 ? '▼ bajó ' : 'sin cambios ';
+  const valores = l.map(x => x[1]), periodo = { semana: 'la última semana', mes: 'el último mes', anio: 'el último año' }[rango];
+  return `<div class="resumen dolar-hoy"><p class="falta"><span>Dólar BCU al ${dia(fecha)}</span><b>${pesos(valor)}</b></p>` +
+    `<p><span>En ${periodo}</span><span>${signo}${Math.abs(cambio) > 0.004 ? pesos(Math.abs(cambio)) + ' (' + Math.abs(pct).toFixed(1).replace('.', ',') + ' %)' : ''}</span></p></div>` +
+    rangos + graficoDolar(l) +
+    `<div class="resumen"><p><span>Más alto</span><span>${pesos(Math.max(...valores))}</span></p><p><span>Más bajo</span><span>${pesos(Math.min(...valores))}</span></p></div>` +
+    '<p class="sub nota">Cotización interbancaria del Banco Central (no es el precio de las casas de cambio). <a href="https://datosuruguay.com/dolar" target="_blank" rel="noopener">Datos de datosUruguay.com</a></p>';
+}
+
 async function pintar() {
   const tablas = ['personas', 'prestamos', 'pagos', 'gastos', 'facturas', 'recurrentes'];
   const cargar = async () => { const datos = await Promise.all(tablas.map(t => db.sel(t))); D = Object.fromEntries(tablas.map((t, i) => [t, datos[i]])); };
@@ -447,12 +514,13 @@ async function pintar() {
   main.innerHTML = (PRUEBA ? '<div class="prueba">MODO DE PRUEBA: datos inventados, no se guardan.</div>' : '') + VISTAS[tab]();
   document.body.classList.toggle('inicio', tab === 'inicio'); document.body.classList.remove('entrada');
   if (tab === 'inicio') traerCambio();
+  if (tab === 'dolar') traerHistoria();
   document.body.dataset.pantalla = tab;
   $('#titulo').textContent = tab === 'categoria' ? catSel.split('|')[0] : PANTALLAS[tab];
   $('#volver').hidden = tab === 'inicio';
   $('#irinicio').hidden = tab === 'inicio';
   $('#volver').textContent = '‹ ' + (ATRAS(tab) === 'inicio' ? 'Inicio' : PANTALLAS[ATRAS(tab)]);
-  $('#mas').hidden = tab === 'inicio' || tab === 'avisos' || ['graficos', 'categorias', 'categoria', 'buscar'].includes(tab);
+  $('#mas').hidden = tab === 'inicio' || tab === 'avisos' || tab === 'dolar' || ['graficos', 'categorias', 'categoria', 'buscar'].includes(tab);
   $('#salir').hidden = PRUEBA;
 }
 
@@ -778,10 +846,12 @@ $('#irinicio').onclick = () => { location.hash = 'inicio'; };
 $('#salir').onclick = () => pantallaClave();
 main.addEventListener('click', e => { if (e.target.closest('#exportar')) return exportarResumen(); const pg = e.target.closest('[data-pago]'); if (pg) return anotarPago(pg.dataset.pago); const cb = e.target.closest('[data-cat]'); if (cb) { catSel = cb.dataset.cat; location.hash = 'categoria'; return; } const f = e.target.closest('.fila'); if (f?.dataset.id) detalle(f.dataset.id); });
 main.addEventListener('change', e => { if (e.target.id === 'foto' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; gastoDesdeFoto(f); } });
+for (const tipo of ['pointerdown', 'pointermove']) main.addEventListener(tipo, e => { if (e.target.closest('#graf-dolar')) verDiaDolar(e); });
 main.addEventListener('input', e => { if (e.target.id === 'q') { consulta = e.target.value; $('#resultados').innerHTML = resultadosBusqueda(); } });
 main.addEventListener('change', e => {
   if (e.target.id === 'mes' && e.target.value) { mes = e.target.value; pintar().catch(fallo); }
   if (e.target.name === 'casa') { casa = e.target.value; pintar().catch(fallo); }
+  if (e.target.name === 'rango') { rango = e.target.value; pintar().catch(fallo); }
 });
 // Con la sesión guardada, un corte de internet no tiene que sacar al usuario: solo si la sesión ya no sirve vuelve a pedir la clave.
 const fallo = e => {

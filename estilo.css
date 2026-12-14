@@ -179,3 +179,14 @@ h2 .sub { text-transform: none; letter-spacing: 0; font-weight: 400; }.atajos { 
 .pagar { display: flex; gap: 10px; margin-bottom: 8px; }
 .pagar button { flex: 1; height: 56px; border-radius: 16px; border: 1px solid var(--linea); background: var(--caja); color: var(--acento); font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; }
 .pagar button.si { background: var(--acento); border-color: var(--acento); color: var(--sobre); }
+
+/* Dólar */
+body[data-pantalla="dolar"] { --sec: var(--c-me); }
+.dolar-hoy b { font-size: 30px; }
+.d-linea { fill: none; stroke: var(--sec); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.d-punto { fill: var(--sec); stroke: var(--caja); stroke-width: 2; }
+.d-guia { stroke: var(--linea); stroke-width: 1; }
+#graf-dolar { touch-action: pan-y; cursor: crosshair; }
+.d-lectura { text-align: center; margin: 6px 0 4px; }
+.dolar-hoy p.falta { border-top: 0; margin-top: 0; padding-top: 0; }
+#main .seg:has([name=rango]), .seg:has([name=rango]) { margin: 12px 0; }
