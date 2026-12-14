@@ -228,23 +228,22 @@ const VISTAS = {
         : '<p class="vacio">No hay gastos que se repitan. Tocá + para agregar uno (alquiler, cuota, suscripción…).</p>');
   },
   inicio() {
-    const h = hoy(), en3 = new Date(Date.parse(h) + 3 * 864e5).toISOString().slice(0, 10);
     const abiertos = s => D.prestamos.filter(p => p.sentido === s).map(p => ({ ...p, saldo: saldo(p) })).filter(p => p.saldo > 0);
     const pend = D.facturas.filter(f => !f.pagada && f.estado !== 'confirmar' && f.estado !== 'descartada');
     const av = datosAvisos(), hayAvisos = av.atender.length + av.novedades.length > 0;
-    // Sin cifras: solo un puntito rojo cuando algo pide atención
-    const recordar = s => abiertos(s).some(p => p.recordar && p.recordar <= h);
-    const urgente = pend.some(f => f.vence && f.vence <= en3);
+    // Sin cifras: cada botón dice si tiene algo pendiente (rojo) o está al día (verde)
+    const porConfirmar = D.facturas.some(f => f.estado === 'confirmar' && !f.pagada);
     const hora = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Montevideo', hour: '2-digit', hour12: false }).format(new Date()));
     const fechaHoy = new Intl.DateTimeFormat('es-UY', { timeZone: 'America/Montevideo', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
     let i = 0;
-    const tarjeta = (a, nombre, icono, color, atencion) => `<a class="tarjeta" href="#${a}" style="--t:${color};--i:${i++}" aria-label="${nombre}${atencion ? ' (requiere atención)' : ''}"><span class="icono">${ICONOS[icono]}${atencion ? '<span class="punto"></span>' : ''}</span><span class="nombre">${nombre}</span></a>`;
+    const estado = pendiente => `<span class="estado ${pendiente ? 'rojo' : 'verde'}">${pendiente ? 'Pendiente' : 'Al día'}</span>`;
+    const tarjeta = (a, nombre, icono, color, pendiente) => `<a class="tarjeta" href="#${a}" style="--t:${color};--i:${i++}"><span class="icono">${ICONOS[icono]}</span><span class="nombre">${nombre}</span>${estado(pendiente)}</a>`;
     return `<section class="hero"><p class="fecha">${esc(fechaHoy)}</p><p class="cambio" id="cambio">${cambioTexto()}</p><p class="saludo">${hora < 6 ? 'Buenas noches' : hora < 13 ? 'Buenos días' : hora < 20 ? 'Buenas tardes' : 'Buenas noches'}</p></section><div class="tarjetas">` +
       tarjeta('gastos', 'Gastos', 'billetera', 'var(--c-gastos)', false) +
-      tarjeta('me_deben', 'Me deben', 'recibo_plata', 'var(--c-me)', recordar('me_deben')) +
-      tarjeta('debo', 'Debo yo', 'paga_plata', 'var(--c-debo)', recordar('debo')) +
-      tarjeta('facturas', 'Facturas', 'factura', 'var(--c-fact)', urgente) +
-      `<a class="tarjeta ancha" href="#avisos" style="--t:${hayAvisos ? 'var(--alerta)' : 'var(--ok)'};--i:${i++}"><span class="icono">${hayAvisos ? ICONOS.campana + '<span class="punto"></span>' : ICONOS.ok}</span><span class="nombre">${hayAvisos ? 'Avisos' : 'Todo al día'}</span></a>` +
+      tarjeta('me_deben', 'Me deben', 'recibo_plata', 'var(--c-me)', abiertos('me_deben').length > 0) +
+      tarjeta('debo', 'Debo yo', 'paga_plata', 'var(--c-debo)', abiertos('debo').length > 0) +
+      tarjeta('facturas', 'Facturas', 'factura', 'var(--c-fact)', pend.length > 0 || porConfirmar) +
+      `<a class="tarjeta ancha" href="#avisos" style="--t:${av.atender.length ? 'var(--alerta)' : 'var(--ok)'};--i:${i++}"><span class="icono">${hayAvisos ? ICONOS.campana : ICONOS.ok}</span><span class="nombre">Avisos</span>${estado(av.atender.length > 0)}</a>` +
       '</div>';
   },  avisos() {
     const { atender, novedades } = datosAvisos();
