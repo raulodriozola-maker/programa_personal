@@ -624,8 +624,7 @@ function detalle(id) {
       return dialogo(f.empresa + ' · ' + plata(f.monto, f.moneda), `<p>${esc(['Cuenta ' + f.cuenta, f.vence && 'vence ' + dia(f.vence)].filter(Boolean).join(' · '))}</p><p class="sub">Solo van las facturas personales, no las de la empresa. Se pregunta una vez por cuenta.</p>` + CASAS,
         [['Sí, es mía', d => resolver({ estado: 'ok', propiedad: d.propiedad || null }), 'si'], ['No es (empresa u otro)', () => resolver({ estado: 'descartada' })]]);
     }
-    return dialogo(f.empresa + ' · ' + plata(f.monto, f.moneda), `<p>${esc([PROP[f.propiedad], f.vence && 'vence ' + dia(f.vence)].filter(Boolean).join(' · '))}</p>`,
-      [[f.pagada ? 'No está pagada' : 'Ya la pagué', () => db.upd('facturas', id, { pagada: !f.pagada }), 'si'], ['Editar', () => { editarFactura(f); return false; }], borrar('facturas', id)]);
+    return verFactura(f);
   }
   const p = D.prestamos.find(x => x.id === id), q = persona(p.persona_id), s = saldo(p);
   const pagos = D.pagos.filter(x => x.prestamo_id === id).map(x => `<span class="sub">Pagó ${plata(x.monto, p.moneda)} el ${dia(x.fecha)}</span>`).join('');
@@ -644,6 +643,34 @@ function detalle(id) {
       if (!confirm(`¿Borrar ${esInteres(p) ? 'este interés' : 'este préstamo'} de ${plata(p.monto, p.moneda)}?${n ? `\n\nTambién se ${n === 1 ? 'borra su pago' : 'borran sus ' + n + ' pagos'}.` : ''}\n\nNo se puede deshacer.`)) return false;
       await db.del('prestamos', id);
     }]]);
+}
+
+// ---------- Facturas: al pagarlas se anotan solas en Gastos ----------
+// El gasto que sale de una factura lleva el mismo id que ella: así no se carga dos veces y se puede deshacer.
+function verFactura(f) {
+  const g = D.gastos.find(x => x.id === f.id), cat = f.empresa.toLowerCase();
+  const pagar = d => {
+    const fecha = d.pagado;
+    const anotar = async () => {
+      await db.ins('gastos', { id: f.id, fecha, monto: f.monto, moneda: f.moneda, categoria: cat, detalle: 'factura pagada' + (f.vence ? ' (vencía ' + dia(f.vence) + ')' : ''), propiedad: f.propiedad || null });
+      await db.upd('facturas', f.id, { pagada: true });
+    };
+    // ¿Ya se había cargado a mano (o por foto, o por Telegram)? Mismo importe, fecha cercana y que no sea de otra factura.
+    const ya = D.gastos.find(x => x.moneda === f.moneda && Math.abs(Number(x.monto) - Number(f.monto)) < 1 &&
+      Math.abs(Date.parse(x.fecha) - Date.parse(fecha)) <= 45 * 864e5 && !D.facturas.some(o => o.id === x.id));
+    if (!ya) return anotar();
+    dialogo('¿Ya estaba en Gastos?', `<p>Hay un gasto de ${plata(ya.monto, ya.moneda)} el ${dia(ya.fecha)} en ${esc(ya.categoria)}${ya.detalle ? ' (' + esc(ya.detalle) + ')' : ''}.</p><p>¿Es este mismo pago?</p>`,
+      [['Sí, es ese', () => db.upd('facturas', f.id, { pagada: true }), 'si'], ['No, anotar otro', anotar]]);
+    return false;
+  };
+  const noPagada = async () => { if (g) await db.del('gastos', g.id); await db.upd('facturas', f.id, { pagada: false }); };
+  const fechaPago = campo('pagado', 'Fecha de pago', `type="date" value="${hoy()}" required`);
+  const nota = !f.pagada ? fechaPago + `<p class="sub">Al marcarla, se anota sola en Gastos, en ${esc(cat)}.</p>`
+    : g ? `<p class="sub">Está en Gastos (${esc(g.categoria)}, ${dia(g.fecha)}). Si ponés que no está pagada, se saca de Gastos.</p>`
+      : fechaPago;
+  dialogo(f.empresa + ' · ' + plata(f.monto, f.moneda), `<p>${esc([PROP[f.propiedad], f.vence && 'vence ' + dia(f.vence)].filter(Boolean).join(' · '))}</p>` + nota,
+    [...(!f.pagada ? [['Ya la pagué', pagar, 'si']] : [...(g ? [] : [['Anotar en Gastos', pagar, 'si']]), ['No está pagada', noPagada]]),
+      ['Editar', () => { editarFactura(f); return false; }], borrar('facturas', f.id)]);
 }
 
 // ---------- Exportar: resumen del mes por casa, en un CSV que abre Excel ----------
@@ -716,7 +743,12 @@ function editarGasto(g) {
 }
 function editarFactura(f0) {
   dialogo('Editar factura', desplegable('empresa', 'Empresa', D.facturas.map(x => x.empresa), EMPRESAS) + CASAS + MONTO + MONEDA + campo('vence', 'Vence', 'type="date"'),
-    [['Guardar cambios', f => db.upd('facturas', f0.id, { empresa: elegido(f, 'empresa'), propiedad: f.propiedad || null, monto: f.monto, moneda: f.moneda, vence: f.vence || null }), 'si']]);
+    [['Guardar cambios', async f => {
+      const empresa = elegido(f, 'empresa'), propiedad = f.propiedad || null;
+      await db.upd('facturas', f0.id, { empresa, propiedad, monto: f.monto, moneda: f.moneda, vence: f.vence || null });
+      // si ya se había pagado, su gasto se corrige igual
+      if (D.gastos.some(g => g.id === f0.id)) await db.upd('gastos', f0.id, { monto: f.monto, moneda: f.moneda, propiedad, ...(empresa === f0.empresa ? {} : { categoria: empresa.toLowerCase() }) });
+    }, 'si']]);
   poner({ empresa: f0.empresa, propiedad: f0.propiedad, monto: f0.monto, moneda: f0.moneda, vence: f0.vence });
 }
 function editarPrestamo(p, q) {
