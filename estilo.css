@@ -190,3 +190,4 @@ body[data-pantalla="dolar"] { --sec: var(--c-me); }
 .d-lectura { text-align: center; margin: 6px 0 4px; }
 .dolar-hoy p.falta { border-top: 0; margin-top: 0; padding-top: 0; }
 #main .seg:has([name=rango]), .seg:has([name=rango]) { margin: 12px 0; }
+#actualizar-dolar { margin-top: 12px; }

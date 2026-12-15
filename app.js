@@ -9,7 +9,7 @@ const MINUTOS = Infinity; // entra solo mientras el teléfono esté desbloqueado
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const hoy = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Montevideo' }).format(new Date());
-const plata = (m, mon) => (mon === 'USD' ? 'US$ ' : '$ ') + Number(m).toLocaleString('es-UY', { maximumFractionDigits: 2 });
+const plata = (m, mon) => (mon === 'USD' ? 'U$S ' : '$ ') + Number(m).toLocaleString('es-UY', { maximumFractionDigits: 2 });
 const dia = f => f ? f.split('-').reverse().join('/') : '';
 const hace = f => { const d = Math.round((Date.parse(hoy()) - Date.parse(f)) / 864e5); return d <= 0 ? 'hoy' : d === 1 ? 'ayer' : d < 60 ? 'hace ' + d + ' días' : 'hace ' + Math.floor(d / 30.4) + ' meses'; };
 
@@ -89,7 +89,7 @@ const ICONOS = {
   recibo_plata: svg('<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-7 7M9 8.5v6.5h6.5"/>'),
   paga_plata: svg('<circle cx="12" cy="12" r="9"/><path d="M8.5 15.5l7-7M9 8.5h6.5V15"/>'),
   factura: svg('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>'),
-  dolar: svg('<path d="M12 3v18M16.5 7.5c-.8-1.500-2.500-2.200-4.500-2.200-2.500 0-4.300 1.300-4.300 3.300 0 4.500 9 2.200 9 6.800 0 2-1.900 3.300-4.600 3.300-2.200 0-4-.9-4.800-2.500"/>'),
+  dolar: svg('<text x="12" y="15.5" text-anchor="middle" font-size="10" font-weight="800" font-family="system-ui,sans-serif" fill="currentColor" stroke="none">U$S</text>'),
   ok: svg('<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.5"/>'),
   campana: svg('<path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7"/><path d="M10 20a2 2 0 0 0 4 0"/>'),
   duda: svg('<circle cx="12" cy="12" r="9"/><path d="M9.6 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1.1.8-1.1 1.5M12 17h.01"/>'),
@@ -443,23 +443,31 @@ async function traerCambio() {
 }
 
 // ---------- Dólar: cotización del BCU y cómo se movió en la última semana, el último mes o el último año ----------
-let rango = 'mes', puntos = [];
+let rango = 'mes', puntos = [], avisoDolar = '';
+const ACTUALIZAR = '<button type="button" id="actualizar-dolar" class="exportar">↻ Actualizar</button>';
 const DIAS_RANGO = { semana: 7, mes: 30, anio: 365 };
 const pesos = v => '$ ' + v.toLocaleString('es-UY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 function historiaDolar() {
   try { return JSON.parse(localStorage.getItem('dolar_hist')); } catch { return null; }
 }
-async function traerHistoria() {
-  if (historiaDolar()?.visto === hoy()) return;
+// Con "a mano" (botón Actualizar) la vuelve a pedir aunque ya la haya traído hoy.
+async function traerHistoria(aMano = false) {
+  if (!aMano && historiaDolar()?.visto === hoy()) return;
   try {
-    const r = await fetch(FUENTE_CAMBIO + '?limit=400'); // unos 400 días hábiles: alcanza para el año
+    const r = await fetch(FUENTE_CAMBIO + '?limit=400', { cache: 'no-store' }); // unos 400 días hábiles: alcanza para el año
     if (!r.ok) throw new Error('sin historia');
     const datos = (await r.json()).data.map(x => [x.date, Number(x.value)]).filter(x => x[1] > 0).sort((a, b) => a[0].localeCompare(b[0]));
     if (!datos.length) throw new Error('sin historia');
     localStorage.setItem('dolar_hist', JSON.stringify({ visto: hoy(), datos }));
+    const [fecha, valor] = datos.at(-1);
+    localStorage.setItem('cambio', JSON.stringify({ visto: hoy(), fecha, valor })); // el de la pantalla de inicio
+    if (aMano) avisoDolar = 'Actualizado. El último dato del Banco Central es del ' + dia(fecha) + '.';
   } catch {
-    if (!historiaDolar() && $('#dolar-espera')) $('#dolar-espera').textContent = 'No se pudo traer el dólar. Revisá la conexión y volvé a entrar.';
-    return;
+    if (!aMano) {
+      if (!historiaDolar() && $('#dolar-espera')) $('#dolar-espera').textContent = 'No se pudo traer el dólar. Revisá la conexión y tocá Actualizar.';
+      return;
+    }
+    avisoDolar = 'No se pudo actualizar. Revisá la conexión y probá de nuevo.';
   }
   if (tab === 'dolar') pintar().catch(fallo);
 }
@@ -495,13 +503,13 @@ function verDiaDolar(e) {
 function vistaDolar() {
   const rangos = `<div class="seg">${[['semana', 'Semana'], ['mes', 'Mes'], ['anio', 'Año']].map(([v, t]) => `<label><input type="radio" name="rango" value="${v}"${rango === v ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
   const h = historiaDolar();
-  if (!h?.datos?.length) return '<p class="vacio" id="dolar-espera">Trayendo el dólar…</p>';
+  if (!h?.datos?.length) return '<p class="vacio" id="dolar-espera">Trayendo el dólar…</p>' + ACTUALIZAR;
   const l = tramoDolar(h.datos), [fecha, valor] = l.at(-1), cambio = valor - l[0][1], pct = cambio / l[0][1] * 100;
   const signo = cambio > 0.004 ? '▲ subió ' : cambio < -0.004 ? '▼ bajó ' : 'sin cambios ';
   const valores = l.map(x => x[1]), periodo = { semana: 'la última semana', mes: 'el último mes', anio: 'el último año' }[rango];
   return `<div class="resumen dolar-hoy"><p class="falta"><span>Dólar BCU al ${dia(fecha)}</span><b>${pesos(valor)}</b></p>` +
     `<p><span>En ${periodo}</span><span>${signo}${Math.abs(cambio) > 0.004 ? pesos(Math.abs(cambio)) + ' (' + Math.abs(pct).toFixed(1).replace('.', ',') + ' %)' : ''}</span></p></div>` +
-    rangos + graficoDolar(l) +
+    ACTUALIZAR + (avisoDolar ? `<p class="sub d-lectura" role="status">${esc(avisoDolar)}</p>` : '') + rangos + graficoDolar(l) +
     `<div class="resumen"><p><span>Más alto</span><span>${pesos(Math.max(...valores))}</span></p><p><span>Más bajo</span><span>${pesos(Math.min(...valores))}</span></p></div>` +
     '<p class="sub nota">Cotización interbancaria del Banco Central (no es el precio de las casas de cambio). <a href="https://datosuruguay.com/dolar" target="_blank" rel="noopener">Datos de datosUruguay.com</a></p>';
 }
@@ -839,12 +847,12 @@ dlg.addEventListener('change', e => {
   if (!c.hidden) c.querySelector('input').focus();
 });
 // La pantalla va en la dirección, así el gesto o botón de "atrás" también vuelve.
-window.addEventListener('hashchange', () => { if (!PRUEBA && !ses) return; verPersona = null; tab = deLaDireccion(); dlg.close(); window.scrollTo(0, 0); pintar().catch(fallo); });
+window.addEventListener('hashchange', () => { if (!PRUEBA && !ses) return; verPersona = null; avisoDolar = ''; tab = deLaDireccion(); dlg.close(); window.scrollTo(0, 0); pintar().catch(fallo); });
 $('#volver').onclick = () => { location.hash = ATRAS(tab); };
 $('#mas').onclick = () => NUEVO[tab]();
 $('#irinicio').onclick = () => { location.hash = 'inicio'; };
 $('#salir').onclick = () => pantallaClave();
-main.addEventListener('click', e => { if (e.target.closest('#exportar')) return exportarResumen(); const pg = e.target.closest('[data-pago]'); if (pg) return anotarPago(pg.dataset.pago); const cb = e.target.closest('[data-cat]'); if (cb) { catSel = cb.dataset.cat; location.hash = 'categoria'; return; } const f = e.target.closest('.fila'); if (f?.dataset.id) detalle(f.dataset.id); });
+main.addEventListener('click', e => { if (e.target.closest('#exportar')) return exportarResumen(); const ad = e.target.closest('#actualizar-dolar'); if (ad) { ad.disabled = true; ad.textContent = 'Actualizando…'; return traerHistoria(true); } const pg = e.target.closest('[data-pago]'); if (pg) return anotarPago(pg.dataset.pago); const cb = e.target.closest('[data-cat]'); if (cb) { catSel = cb.dataset.cat; location.hash = 'categoria'; return; } const f = e.target.closest('.fila'); if (f?.dataset.id) detalle(f.dataset.id); });
 main.addEventListener('change', e => { if (e.target.id === 'foto' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; gastoDesdeFoto(f); } });
 for (const tipo of ['pointerdown', 'pointermove']) main.addEventListener(tipo, e => { if (e.target.closest('#graf-dolar')) verDiaDolar(e); });
 main.addEventListener('input', e => { if (e.target.id === 'q') { consulta = e.target.value; $('#resultados').innerHTML = resultadosBusqueda(); } });
