@@ -69,7 +69,7 @@ function datosDePrueba() {
 const db = PRUEBA ? datosDePrueba() : remoto;
 
 // ---------- Pantallas ----------
-const PANTALLAS = { inicio: 'Mis Cuentas', gastos: 'Gastos', me_deben: 'Me deben', debo: 'Debo yo', facturas: 'Facturas', avisos: 'Avisos', repetidos: 'Se repiten cada mes', graficos: 'Gráficos', buscar: 'Buscar', categorias: 'Categorías', categoria: 'Categoría', dolar: 'Dólar' };
+const PANTALLAS = { inicio: 'Mis Cuentas', gastos: 'Gastos', me_deben: 'Me deben', debo: 'Debo yo', facturas: 'Facturas', avisos: 'Avisos', repetidos: 'Se repiten cada mes', graficos: 'Gráficos', buscar: 'Buscar', categorias: 'Categorías', categoria: 'Categoría', dolar: 'Dólar', asistente: 'Asistente' };
 const SUBPANTALLAS = ['repetidos', 'graficos', 'categorias', 'categoria', 'buscar'];
 const ATRAS = tab => tab === 'categoria' ? 'categorias' : SUBPANTALLAS.includes(tab) ? 'gastos' : 'inicio'; // cuelgan de Gastos: el "volver" va a Gastos
 const deLaDireccion = () => { const h = location.hash.slice(1); return Object.hasOwn(PANTALLAS, h) && !(h === 'categoria' && !catSel) ? h : 'inicio'; };
@@ -90,6 +90,7 @@ const ICONOS = {
   paga_plata: svg('<circle cx="12" cy="12" r="9"/><path d="M8.5 15.5l7-7M9 8.5h6.5V15"/>'),
   factura: svg('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>'),
   dolar: svg('<text x="12" y="15.5" text-anchor="middle" font-size="10" font-weight="800" font-family="system-ui,sans-serif" fill="currentColor" stroke="none">U$S</text>'),
+  charla: svg('<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>'),
   ok: svg('<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.5"/>'),
   campana: svg('<path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7"/><path d="M10 20a2 2 0 0 0 4 0"/>'),
   duda: svg('<circle cx="12" cy="12" r="9"/><path d="M9.6 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1.1.8-1.1 1.5M12 17h.01"/>'),
@@ -246,6 +247,7 @@ const VISTAS = {
       tarjeta('debo', 'Debo yo', 'paga_plata', 'var(--c-debo)', abiertos('debo').length > 0) +
       tarjeta('facturas', 'Facturas', 'factura', 'var(--c-fact)', vencida) +
       `<a class="tarjeta ancha" href="#avisos" style="--t:${atrasado ? 'var(--alerta)' : 'var(--ok)'};--i:${i++}"><span class="icono">${hayAvisos ? ICONOS.campana : ICONOS.ok}</span><span class="nombre">Avisos</span>${estado(atrasado)}</a>` +
+      `<a class="tarjeta ancha" href="#asistente" style="--t:var(--acento);--i:${i++}"><span class="icono">${ICONOS.charla}</span><span class="nombre">Asistente</span></a>` +
       `<a class="tarjeta ancha" href="#dolar" style="--t:var(--c-me);--i:${i++}"><span class="icono">${ICONOS.dolar}</span><span class="nombre">Dólar</span></a>` +
       '</div>';
   },  avisos() {
@@ -255,6 +257,7 @@ const VISTAS = {
       (atender.length || novedades.length ? '' : '<p class="vacio">Todo al día. No hay avisos.</p>');
   },
   dolar: () => vistaDolar(),
+  asistente: () => vistaAsistente(),
   me_deben: () => vistaPrestamos('me_deben'),
   debo: () => vistaPrestamos('debo'),
   facturas() {
@@ -514,6 +517,38 @@ function vistaDolar() {
     '<p class="sub nota">Cotización interbancaria del Banco Central (no es el precio de las casas de cambio). <a href="https://datosuruguay.com/dolar" target="_blank" rel="noopener">Datos de datosUruguay.com</a></p>';
 }
 
+// ---------- Asistente: se le escribe como a una persona; anota y contesta con lo que hay cargado ----------
+let charla = [], esperando = false;
+const EJEMPLOS = ['Gasté 350 en panadería', '¿Cuánto gasté este mes?', '¿Quién me debe?', '¿Qué facturas tengo pendientes?'];
+function vistaAsistente() {
+  const globos = charla.map(m => `<p class="globo ${m.role === 'user' ? 'mio' : ''}${m.error ? ' alerta' : ''}">${esc(m.content)}</p>`).join('');
+  return (charla.length ? '' : '<p class="vacio">Escribime lo que quieras anotar o preguntar.</p><div class="ejemplos">' + EJEMPLOS.map(e => `<button type="button" class="exportar" data-ejemplo="${esc(e)}">${esc(e)}</button>`).join('') + '</div>') +
+    `<div id="charla" aria-live="polite">${globos}${esperando ? '<p class="globo">Pensando…</p>' : ''}</div>` +
+    `<form id="decir"><input name="mensaje" autocomplete="off" maxlength="2000" placeholder="Escribí acá…" aria-label="Mensaje" required><button${esperando ? ' disabled' : ''}>Enviar</button></form>`;
+}
+async function preguntar(mensaje, historial) {
+  if (PRUEBA) return { texto: 'En el modo de prueba el asistente no contesta.' };
+  if (Date.now() > ses.vence) await auth('refresh_token', { refresh_token: ses.refresh });
+  const r = await fetch(`${C.url}/functions/v1/bot?charlar=1`, { method: 'POST', headers: { apikey: C.anon, Authorization: 'Bearer ' + ses.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ mensaje, historial }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'No pude contestar (' + r.status + '). Probá de nuevo.');
+  return j;
+}
+const alFinal = () => { if (tab === 'asistente') window.scrollTo(0, document.body.scrollHeight); };
+async function enviar(mensaje) {
+  mensaje = mensaje.trim();
+  if (!mensaje || esperando) return;
+  const historial = charla.filter(m => !m.error).map(({ role, content }) => ({ role, content }));
+  charla.push({ role: 'user', content: mensaje });
+  const actual = charla;
+  esperando = true;
+  await pintar(); alFinal();
+  try { actual.push({ role: 'assistant', content: (await preguntar(mensaje, historial)).texto }); }
+  catch (x) { actual.push({ role: 'assistant', content: x.message, error: true }); }
+  esperando = false;
+  if (tab === 'asistente') { await pintar(); alFinal(); }
+}
+
 async function pintar() {
   const tablas = ['personas', 'prestamos', 'pagos', 'gastos', 'facturas', 'recurrentes'];
   const cargar = async () => { const datos = await Promise.all(tablas.map(t => db.sel(t))); D = Object.fromEntries(tablas.map((t, i) => [t, datos[i]])); };
@@ -526,14 +561,14 @@ async function pintar() {
   document.body.dataset.pantalla = tab;
   $('#titulo').textContent = tab === 'categoria' ? catSel.split('|')[0] : PANTALLAS[tab];
   $('#volver').hidden = tab === 'inicio';
-  $('#irinicio').hidden = tab === 'inicio';
+  $('#irinicio').hidden = tab === 'inicio' || tab === 'asistente'; // ahí taparía el cuadro para escribir
   $('#volver').textContent = '‹ ' + (ATRAS(tab) === 'inicio' ? 'Inicio' : PANTALLAS[ATRAS(tab)]);
-  $('#mas').hidden = tab === 'inicio' || tab === 'avisos' || tab === 'dolar' || ['graficos', 'categorias', 'categoria', 'buscar'].includes(tab);
+  $('#mas').hidden = tab === 'inicio' || tab === 'avisos' || tab === 'dolar' || tab === 'asistente' || ['graficos', 'categorias', 'categoria', 'buscar'].includes(tab);
   $('#salir').hidden = PRUEBA;
 }
 
 function pantallaClave(error = '') {
-  guardarSes(null); D = {}; dlg.close();
+  guardarSes(null); D = {}; charla = []; dlg.close();
   $('#volver').hidden = $('#mas').hidden = $('#salir').hidden = $('#irinicio').hidden = true;
   $('#titulo').textContent = PANTALLAS.inicio; history.replaceState(null, '', location.pathname); tab = 'inicio'; document.body.classList.remove('inicio'); document.body.classList.add('entrada');
   main.innerHTML = `<form class="entrar"><label>Correo<input name="email" type="email" autocomplete="username" required></label>
@@ -852,7 +887,8 @@ $('#volver').onclick = () => { location.hash = ATRAS(tab); };
 $('#mas').onclick = () => NUEVO[tab]();
 $('#irinicio').onclick = () => { location.hash = 'inicio'; };
 $('#salir').onclick = () => pantallaClave();
-main.addEventListener('click', e => { if (e.target.closest('#exportar')) return exportarResumen(); const ad = e.target.closest('#actualizar-dolar'); if (ad) { ad.disabled = true; ad.textContent = 'Actualizando…'; return traerHistoria(true); } const pg = e.target.closest('[data-pago]'); if (pg) return anotarPago(pg.dataset.pago); const cb = e.target.closest('[data-cat]'); if (cb) { catSel = cb.dataset.cat; location.hash = 'categoria'; return; } const f = e.target.closest('.fila'); if (f?.dataset.id) detalle(f.dataset.id); });
+main.addEventListener('submit', e => { if (e.target.id === 'decir') { e.preventDefault(); enviar(e.target.mensaje.value).catch(fallo); } });
+main.addEventListener('click', e => { const ej = e.target.closest('[data-ejemplo]'); if (ej) return enviar(ej.dataset.ejemplo).catch(fallo); if (e.target.closest('#exportar')) return exportarResumen(); const ad = e.target.closest('#actualizar-dolar'); if (ad) { ad.disabled = true; ad.textContent = 'Actualizando…'; return traerHistoria(true); } const pg = e.target.closest('[data-pago]'); if (pg) return anotarPago(pg.dataset.pago); const cb = e.target.closest('[data-cat]'); if (cb) { catSel = cb.dataset.cat; location.hash = 'categoria'; return; } const f = e.target.closest('.fila'); if (f?.dataset.id) detalle(f.dataset.id); });
 main.addEventListener('change', e => { if (e.target.id === 'foto' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; gastoDesdeFoto(f); } });
 for (const tipo of ['pointerdown', 'pointermove']) main.addEventListener(tipo, e => { if (e.target.closest('#graf-dolar')) verDiaDolar(e); });
 main.addEventListener('input', e => { if (e.target.id === 'q') { consulta = e.target.value; $('#resultados').innerHTML = resultadosBusqueda(); } });

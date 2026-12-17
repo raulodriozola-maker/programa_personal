@@ -191,3 +191,12 @@ body[data-pantalla="dolar"] { --sec: var(--c-me); }
 .dolar-hoy p.falta { border-top: 0; margin-top: 0; padding-top: 0; }
 #main .seg:has([name=rango]), .seg:has([name=rango]) { margin: 12px 0; }
 #actualizar-dolar { margin-top: 12px; }
+
+/* Asistente */
+.ejemplos .exportar { margin-top: 10px; }
+.globo { max-width: 85%; width: fit-content; margin: 10px 0; padding: 11px 15px; border-radius: 16px; background: var(--caja); border: 1px solid var(--linea); white-space: pre-wrap; overflow-wrap: anywhere; }
+.globo.mio { margin-left: auto; background: var(--acento); border-color: var(--acento); color: var(--sobre); }
+#decir { display: flex; gap: 8px; position: sticky; bottom: 0; padding: 12px 0; background: var(--fondo); }
+#decir input { flex: 1; min-width: 0; margin: 0; }
+#decir button { font: inherit; font-weight: 700; padding: 0 18px; border: 0; border-radius: 12px; background: var(--acento); color: var(--sobre); cursor: pointer; }
+#decir button:disabled { opacity: .5; }
