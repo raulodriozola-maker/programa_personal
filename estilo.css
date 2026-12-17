@@ -200,3 +200,5 @@ body[data-pantalla="dolar"] { --sec: var(--c-me); }
 #decir input { flex: 1; min-width: 0; margin: 0; }
 #decir button { font: inherit; font-weight: 700; padding: 0 18px; border: 0; border-radius: 12px; background: var(--acento); color: var(--sobre); cursor: pointer; }
 #decir button:disabled { opacity: .5; }
+#decir #mic { padding: 0 14px; font-size: 20px; background: var(--caja); border: 1px solid var(--linea); }
+#decir #mic.grabando { background: var(--alerta); color: #fff; }

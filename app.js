@@ -524,18 +524,70 @@ function vistaAsistente() {
   const globos = charla.map(m => `<p class="globo ${m.role === 'user' ? 'mio' : ''}${m.error ? ' alerta' : ''}">${esc(m.content)}</p>`).join('');
   return (charla.length ? '' : '<p class="vacio">Escribime lo que quieras anotar o preguntar.</p><div class="ejemplos">' + EJEMPLOS.map(e => `<button type="button" class="exportar" data-ejemplo="${esc(e)}">${esc(e)}</button>`).join('') + '</div>') +
     `<div id="charla" aria-live="polite">${globos}${esperando ? '<p class="globo">Pensando…</p>' : ''}</div>` +
-    `<form id="decir"><input name="mensaje" autocomplete="off" maxlength="2000" placeholder="Escribí acá…" aria-label="Mensaje" required><button${esperando ? ' disabled' : ''}>Enviar</button></form>`;
+    `<form id="decir"><input name="mensaje" autocomplete="off" maxlength="2000" placeholder="Escribí acá…" aria-label="Mensaje" required><button type="button" id="mic" class="${grabador ? 'grabando' : ''}" aria-label="${grabador ? 'Terminar de hablar' : 'Hablar'}"${esperando ? ' disabled' : ''}>${grabador ? '⏹' : '🎤'}</button><button${esperando ? ' disabled' : ''}>Enviar</button></form>` +
+    (grabador ? '<p class="sub d-lectura" role="status">Te escucho… tocá ⏹ cuando termines.</p>' : '');
 }
-async function preguntar(mensaje, historial) {
-  if (PRUEBA) return { texto: 'En el modo de prueba el asistente no contesta.' };
+async function pedirAsistente(cuerpo) {
   if (Date.now() > ses.vence) await auth('refresh_token', { refresh_token: ses.refresh });
-  const r = await fetch(`${C.url}/functions/v1/bot?charlar=1`, { method: 'POST', headers: { apikey: C.anon, Authorization: 'Bearer ' + ses.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ mensaje, historial }) });
+  const r = await fetch(`${C.url}/functions/v1/bot?charlar=1`, { method: 'POST', headers: { apikey: C.anon, Authorization: 'Bearer ' + ses.token, 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || 'No pude contestar (' + r.status + '). Probá de nuevo.');
   return j;
 }
+const preguntar = async (mensaje, historial) => PRUEBA ? { texto: 'En el modo de prueba el asistente no contesta.' } : pedirAsistente({ mensaje, historial });
+
+// ---------- Voz: se graba, se pasa a texto y se manda; si preguntó hablando, la respuesta se lee en voz alta ----------
+let grabador = null;
+const decirEnVoz = texto => {
+  if (!window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(texto.replace(/[•*_#]/g, ''));
+  u.lang = 'es-UY';
+  speechSynthesis.speak(u);
+};
+// A WAV de 16 kHz en un solo canal: lo entienden todos, grabe el teléfono como grabe.
+async function aWav(blob) {
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const audio = await ctx.decodeAudioData(await blob.arrayBuffer()); ctx.close();
+  const n = Math.ceil(audio.duration * 16000), off = new OfflineAudioContext(1, n, 16000), fuente = off.createBufferSource();
+  fuente.buffer = audio; fuente.connect(off.destination); fuente.start();
+  const s = (await off.startRendering()).getChannelData(0), v = new DataView(new ArrayBuffer(44 + s.length * 2));
+  const letras = (p, t) => [...t].forEach((c, i) => v.setUint8(p + i, c.charCodeAt(0)));
+  letras(0, 'RIFF'); v.setUint32(4, 36 + s.length * 2, true); letras(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); letras(36, 'data'); v.setUint32(40, s.length * 2, true);
+  s.forEach((x, i) => v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, x)) * 32767, true));
+  return new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = ko; r.readAsDataURL(new Blob([v])); });
+}
+const avisoCharla = t => { charla.push({ role: 'assistant', content: t, error: true }); };
+async function alTerminarDeHablar(blob) {
+  esperando = true;
+  if (tab === 'asistente') { await pintar(); alFinal(); }
+  let dicho = '';
+  try {
+    if (PRUEBA) throw new Error('En el modo de prueba no se escucha.');
+    dicho = (await pedirAsistente({ audio: await aWav(blob) })).escuchado || '';
+    if (!dicho) avisoCharla('No se entendió. Probá de nuevo.');
+  } catch (x) { avisoCharla(x.message || 'No pude escuchar. Probá de nuevo.'); }
+  esperando = false;
+  if (dicho) return enviar(dicho, true);
+  if (tab === 'asistente') { await pintar(); alFinal(); }
+}
+async function microfono() {
+  if (grabador) return grabador.stop();
+  // el iPhone solo deja hablar en voz alta si se "despierta" al tocar el botón
+  if (window.speechSynthesis) speechSynthesis.speak(new SpeechSynthesisUtterance(''));
+  try {
+    const flujo = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const g = new MediaRecorder(flujo), partes = [];
+    const tope = setTimeout(() => g.state === 'recording' && g.stop(), 60000);
+    g.ondataavailable = e => partes.push(e.data);
+    g.onstop = () => { clearTimeout(tope); flujo.getTracks().forEach(t => t.stop()); grabador = null; alTerminarDeHablar(new Blob(partes, { type: g.mimeType })).catch(fallo); };
+    g.start(); grabador = g;
+  } catch { avisoCharla('No pude usar el micrófono. Dale permiso al navegador y probá de nuevo.'); }
+  await pintar(); alFinal();
+}
 const alFinal = () => { if (tab === 'asistente') window.scrollTo(0, document.body.scrollHeight); };
-async function enviar(mensaje) {
+async function enviar(mensaje, conVoz = false) {
   mensaje = mensaje.trim();
   if (!mensaje || esperando) return;
   const historial = charla.filter(m => !m.error).map(({ role, content }) => ({ role, content }));
@@ -543,7 +595,7 @@ async function enviar(mensaje) {
   const actual = charla;
   esperando = true;
   await pintar(); alFinal();
-  try { actual.push({ role: 'assistant', content: (await preguntar(mensaje, historial)).texto }); }
+  try { const t = (await preguntar(mensaje, historial)).texto; actual.push({ role: 'assistant', content: t }); if (conVoz) decirEnVoz(t); }
   catch (x) { actual.push({ role: 'assistant', content: x.message, error: true }); }
   esperando = false;
   if (tab === 'asistente') { await pintar(); alFinal(); }
@@ -882,13 +934,13 @@ dlg.addEventListener('change', e => {
   if (!c.hidden) c.querySelector('input').focus();
 });
 // La pantalla va en la dirección, así el gesto o botón de "atrás" también vuelve.
-window.addEventListener('hashchange', () => { if (!PRUEBA && !ses) return; verPersona = null; avisoDolar = ''; tab = deLaDireccion(); dlg.close(); window.scrollTo(0, 0); pintar().catch(fallo); });
+window.addEventListener('hashchange', () => { if (grabador) grabador.stop(); if (window.speechSynthesis) speechSynthesis.cancel(); if (!PRUEBA && !ses) return; verPersona = null; avisoDolar = ''; tab = deLaDireccion(); dlg.close(); window.scrollTo(0, 0); pintar().catch(fallo); });
 $('#volver').onclick = () => { location.hash = ATRAS(tab); };
 $('#mas').onclick = () => NUEVO[tab]();
 $('#irinicio').onclick = () => { location.hash = 'inicio'; };
 $('#salir').onclick = () => pantallaClave();
 main.addEventListener('submit', e => { if (e.target.id === 'decir') { e.preventDefault(); enviar(e.target.mensaje.value).catch(fallo); } });
-main.addEventListener('click', e => { const ej = e.target.closest('[data-ejemplo]'); if (ej) return enviar(ej.dataset.ejemplo).catch(fallo); if (e.target.closest('#exportar')) return exportarResumen(); const ad = e.target.closest('#actualizar-dolar'); if (ad) { ad.disabled = true; ad.textContent = 'Actualizando…'; return traerHistoria(true); } const pg = e.target.closest('[data-pago]'); if (pg) return anotarPago(pg.dataset.pago); const cb = e.target.closest('[data-cat]'); if (cb) { catSel = cb.dataset.cat; location.hash = 'categoria'; return; } const f = e.target.closest('.fila'); if (f?.dataset.id) detalle(f.dataset.id); });
+main.addEventListener('click', e => { const ej = e.target.closest('[data-ejemplo]'); if (ej) return enviar(ej.dataset.ejemplo).catch(fallo); if (e.target.closest('#mic')) return microfono().catch(fallo); if (e.target.closest('#exportar')) return exportarResumen(); const ad = e.target.closest('#actualizar-dolar'); if (ad) { ad.disabled = true; ad.textContent = 'Actualizando…'; return traerHistoria(true); } const pg = e.target.closest('[data-pago]'); if (pg) return anotarPago(pg.dataset.pago); const cb = e.target.closest('[data-cat]'); if (cb) { catSel = cb.dataset.cat; location.hash = 'categoria'; return; } const f = e.target.closest('.fila'); if (f?.dataset.id) detalle(f.dataset.id); });
 main.addEventListener('change', e => { if (e.target.id === 'foto' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; gastoDesdeFoto(f); } });
 for (const tipo of ['pointerdown', 'pointermove']) main.addEventListener(tipo, e => { if (e.target.closest('#graf-dolar')) verDiaDolar(e); });
 main.addEventListener('input', e => { if (e.target.id === 'q') { consulta = e.target.value; $('#resultados').innerHTML = resultadosBusqueda(); } });
