@@ -69,7 +69,7 @@ function datosDePrueba() {
 const db = PRUEBA ? datosDePrueba() : remoto;
 
 // ---------- Pantallas ----------
-const PANTALLAS = { inicio: 'Mis Cuentas', gastos: 'Gastos', me_deben: 'Me deben', debo: 'Debo yo', facturas: 'Facturas', avisos: 'Avisos', repetidos: 'Se repiten cada mes', graficos: 'Gráficos', buscar: 'Buscar', categorias: 'Categorías', categoria: 'Categoría', dolar: 'Dólar', asistente: 'Asistente' };
+const PANTALLAS = { inicio: 'Asistente IA', gastos: 'Gastos', me_deben: 'Me deben', debo: 'Debo yo', facturas: 'Facturas', avisos: 'Avisos', repetidos: 'Se repiten cada mes', graficos: 'Gráficos', buscar: 'Buscar', categorias: 'Categorías', categoria: 'Categoría', dolar: 'Dólar', asistente: 'Asistente' };
 const SUBPANTALLAS = ['repetidos', 'graficos', 'categorias', 'categoria', 'buscar'];
 const ATRAS = tab => tab === 'categoria' ? 'categorias' : SUBPANTALLAS.includes(tab) ? 'gastos' : 'inicio'; // cuelgan de Gastos: el "volver" va a Gastos
 const deLaDireccion = () => { const h = location.hash.slice(1); return Object.hasOwn(PANTALLAS, h) && !(h === 'categoria' && !catSel) ? h : 'inicio'; };
@@ -242,12 +242,12 @@ const VISTAS = {
     const estado = pendiente => `<span class="estado ${pendiente ? 'rojo' : 'verde'}" role="img" aria-label="${pendiente ? 'pendiente' : 'al día'}"></span>`;
     const tarjeta = (a, nombre, icono, color, pendiente) => `<a class="tarjeta" href="#${a}" style="--t:${color};--i:${i++}"><span class="icono">${ICONOS[icono]}</span><span class="nombre">${nombre}</span>${estado(pendiente)}</a>`;
     return `<section class="hero"><p class="fecha">${esc(fechaHoy)}</p><p class="cambio" id="cambio">${cambioTexto()}</p><p class="saludo">${hora < 6 ? 'Buenas noches' : hora < 13 ? 'Buenos días' : hora < 20 ? 'Buenas tardes' : 'Buenas noches'}</p></section><div class="tarjetas">` +
+      `<a class="tarjeta ancha" href="#asistente" style="--t:var(--acento);--i:${i++}"><span class="icono">${ICONOS.charla}</span><span class="nombre">Asistente</span></a>` +
       tarjeta('gastos', 'Gastos', 'billetera', 'var(--c-gastos)', false) +
       tarjeta('me_deben', 'Me deben', 'recibo_plata', 'var(--c-me)', abiertos('me_deben').length > 0) +
       tarjeta('debo', 'Debo yo', 'paga_plata', 'var(--c-debo)', abiertos('debo').length > 0) +
       tarjeta('facturas', 'Facturas', 'factura', 'var(--c-fact)', vencida) +
       `<a class="tarjeta ancha" href="#avisos" style="--t:${atrasado ? 'var(--alerta)' : 'var(--ok)'};--i:${i++}"><span class="icono">${hayAvisos ? ICONOS.campana : ICONOS.ok}</span><span class="nombre">Avisos</span>${estado(atrasado)}</a>` +
-      `<a class="tarjeta ancha" href="#asistente" style="--t:var(--acento);--i:${i++}"><span class="icono">${ICONOS.charla}</span><span class="nombre">Asistente</span></a>` +
       `<a class="tarjeta ancha" href="#dolar" style="--t:var(--c-me);--i:${i++}"><span class="icono">${ICONOS.dolar}</span><span class="nombre">Dólar</span></a>` +
       '</div>';
   },  avisos() {
