@@ -69,7 +69,7 @@ function datosDePrueba() {
 const db = PRUEBA ? datosDePrueba() : remoto;
 
 // ---------- Pantallas ----------
-const PANTALLAS = { inicio: 'Asistente IA', gastos: 'Gastos', me_deben: 'Me deben', debo: 'Debo yo', facturas: 'Facturas', avisos: 'Avisos', repetidos: 'Se repiten cada mes', graficos: 'Gráficos', buscar: 'Buscar', categorias: 'Categorías', categoria: 'Categoría', dolar: 'Dólar', asistente: 'Asistente' };
+const PANTALLAS = { inicio: 'Asistente IA', gastos: 'Gastos', me_deben: 'Me deben', debo: 'Debo yo', facturas: 'Facturas', avisos: 'Avisos', repetidos: 'Se repiten cada mes', graficos: 'Gráficos', buscar: 'Buscar', categorias: 'Categorías', categoria: 'Categoría', dolar: 'Dólar', asistente: 'Asistente', agenda: 'Agenda' };
 const SUBPANTALLAS = ['repetidos', 'graficos', 'categorias', 'categoria', 'buscar'];
 const ATRAS = tab => tab === 'categoria' ? 'categorias' : SUBPANTALLAS.includes(tab) ? 'gastos' : 'inicio'; // cuelgan de Gastos: el "volver" va a Gastos
 const deLaDireccion = () => { const h = location.hash.slice(1); return Object.hasOwn(PANTALLAS, h) && !(h === 'categoria' && !catSel) ? h : 'inicio'; };
@@ -91,6 +91,7 @@ const ICONOS = {
   factura: svg('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>'),
   dolar: svg('<text x="12" y="15.5" text-anchor="middle" font-size="10" font-weight="800" font-family="system-ui,sans-serif" fill="currentColor" stroke="none">U$S</text>'),
   charla: svg('<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>'),
+  calendario: svg('<rect x="3.500" y="5" width="17" height="15.500" rx="2"/><path d="M3.500 10h17M8 3v4M16 3v4"/>'),
   ok: svg('<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.5"/>'),
   campana: svg('<path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7"/><path d="M10 20a2 2 0 0 0 4 0"/>'),
   duda: svg('<circle cx="12" cy="12" r="9"/><path d="M9.6 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1.1.8-1.1 1.5M12 17h.01"/>'),
@@ -243,6 +244,7 @@ const VISTAS = {
     const tarjeta = (a, nombre, icono, color, pendiente) => `<a class="tarjeta" href="#${a}" style="--t:${color};--i:${i++}"><span class="icono">${ICONOS[icono]}</span><span class="nombre">${nombre}</span>${estado(pendiente)}</a>`;
     return `<section class="hero"><p class="fecha">${esc(fechaHoy)}</p><p class="cambio" id="cambio">${cambioTexto()}</p><p class="saludo">${hora < 6 ? 'Buenas noches' : hora < 13 ? 'Buenos días' : hora < 20 ? 'Buenas tardes' : 'Buenas noches'}</p></section><div class="tarjetas">` +
       `<a class="tarjeta ancha" href="#asistente" style="--t:var(--acento);--i:${i++}"><span class="icono">${ICONOS.charla}</span><span class="nombre">Asistente</span></a>` +
+      `<a class="tarjeta ancha" href="#agenda" style="--t:var(--c-me);--i:${i++}"><span class="icono">${ICONOS.calendario}</span><span class="nombre">Agenda</span></a>` +
       tarjeta('gastos', 'Gastos', 'billetera', 'var(--c-gastos)', false) +
       tarjeta('me_deben', 'Me deben', 'recibo_plata', 'var(--c-me)', abiertos('me_deben').length > 0) +
       tarjeta('debo', 'Debo yo', 'paga_plata', 'var(--c-debo)', abiertos('debo').length > 0) +
@@ -258,6 +260,7 @@ const VISTAS = {
   },
   dolar: () => vistaDolar(),
   asistente: () => vistaAsistente(),
+  agenda: () => vistaAgenda(),
   me_deben: () => vistaPrestamos('me_deben'),
   debo: () => vistaPrestamos('debo'),
   facturas() {
@@ -527,9 +530,9 @@ function vistaAsistente() {
     `<form id="decir"><input name="mensaje" autocomplete="off" maxlength="2000" placeholder="Escribí acá…" aria-label="Mensaje" required><button type="button" id="mic" class="${grabador ? 'grabando' : ''}" aria-label="${grabador ? 'Terminar de hablar' : 'Hablar'}"${esperando ? ' disabled' : ''}>${grabador ? '⏹' : '🎤'}</button><button${esperando ? ' disabled' : ''}>Enviar</button></form>` +
     (grabador ? '<p class="sub d-lectura" role="status">Te escucho… tocá ⏹ cuando termines.</p>' : '');
 }
-async function pedirAsistente(cuerpo) {
+async function pedirAsistente(cuerpo, que = 'charlar') {
   if (Date.now() > ses.vence) await auth('refresh_token', { refresh_token: ses.refresh });
-  const r = await fetch(`${C.url}/functions/v1/bot?charlar=1`, { method: 'POST', headers: { apikey: C.anon, Authorization: 'Bearer ' + ses.token, 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
+  const r = await fetch(`${C.url}/functions/v1/bot?${que}=1`, { method: 'POST', headers: { apikey: C.anon, Authorization: 'Bearer ' + ses.token, 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || 'No pude contestar (' + r.status + '). Probá de nuevo.');
   return j;
@@ -601,6 +604,30 @@ async function enviar(mensaje, conVoz = false) {
   if (tab === 'asistente') { await pintar(); alFinal(); }
 }
 
+// ---------- Agenda: lo de Google Calendar (solo para verlo); la manda el reloj de Google cada hora ----------
+let agendaDatos = null, agendaError = '', agendaPedida = 0;
+function vistaAgenda() {
+  if (agendaError && !agendaDatos) return `<p class="vacio">${esc(agendaError)}</p>`;
+  if (!agendaDatos) return '<p class="vacio">Trayendo la agenda…</p>';
+  if (!agendaDatos.actualizada) return '<p class="vacio">La agenda todavía no llegó desde Google Calendar.</p>';
+  const h = hoy(), maniana = new Date(Date.parse(h) + 864e5).toISOString().slice(0, 10), dias = {};
+  for (const e of agendaDatos.eventos) if (e.fecha >= h) (dias[e.fecha] ||= []).push(e);
+  const nombre = f => f === h ? 'Hoy' : f === maniana ? 'Mañana' : new Intl.DateTimeFormat('es-UY', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(f));
+  const lista = Object.keys(dias).sort().map(f => `<h2>${esc(nombre(f))}</h2>` + dias[f].map(e => `<div class="cita"><b>${esc(e.hora || 'Todo el día')}</b><span>${esc(e.titulo)}</span></div>`).join('')).join('');
+  const cuando = new Intl.DateTimeFormat('es-UY', { timeZone: 'America/Montevideo', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(agendaDatos.actualizada));
+  return (lista || '<p class="vacio">No tenés nada anotado en las próximas dos semanas.</p>') + `<p class="sub nota">De Google Calendar, actualizada el ${esc(cuando)}. Para anotar o cambiar una cita, hacelo en Google Calendar.</p>`;
+}
+async function traerAgenda() {
+  if (Date.now() - agendaPedida < 60000) return;
+  agendaPedida = Date.now();
+  try {
+    if (PRUEBA) agendaDatos = { actualizada: new Date().toISOString(), eventos: [{ fecha: hoy(), hora: '10:00', titulo: 'Veterinario' }, { fecha: new Date(Date.parse(hoy()) + 864e5).toISOString().slice(0, 10), hora: '', titulo: 'Remate en Durazno' }] };
+    else agendaDatos = await pedirAsistente({}, 'agenda');
+    agendaError = '';
+  } catch (x) { agendaError = x.message || 'No pude traer la agenda.'; agendaPedida = 0; }
+  if (tab === 'agenda') main.innerHTML = (PRUEBA ? '<div class="prueba">MODO DE PRUEBA: datos inventados, no se guardan.</div>' : '') + vistaAgenda();
+}
+
 async function pintar() {
   const tablas = ['personas', 'prestamos', 'pagos', 'gastos', 'facturas', 'recurrentes'];
   const cargar = async () => { const datos = await Promise.all(tablas.map(t => db.sel(t))); D = Object.fromEntries(tablas.map((t, i) => [t, datos[i]])); };
@@ -610,17 +637,18 @@ async function pintar() {
   document.body.classList.toggle('inicio', tab === 'inicio'); document.body.classList.remove('entrada');
   if (tab === 'inicio') traerCambio();
   if (tab === 'dolar') traerHistoria();
+  if (tab === 'agenda') traerAgenda();
   document.body.dataset.pantalla = tab;
   $('#titulo').textContent = tab === 'categoria' ? catSel.split('|')[0] : PANTALLAS[tab];
   $('#volver').hidden = tab === 'inicio';
   $('#irinicio').hidden = tab === 'inicio' || tab === 'asistente'; // ahí taparía el cuadro para escribir
   $('#volver').textContent = '‹ ' + (ATRAS(tab) === 'inicio' ? 'Inicio' : PANTALLAS[ATRAS(tab)]);
-  $('#mas').hidden = tab === 'inicio' || tab === 'avisos' || tab === 'dolar' || tab === 'asistente' || ['graficos', 'categorias', 'categoria', 'buscar'].includes(tab);
+  $('#mas').hidden = tab === 'inicio' || tab === 'avisos' || tab === 'dolar' || tab === 'asistente' || tab === 'agenda' || ['graficos', 'categorias', 'categoria', 'buscar'].includes(tab);
   $('#salir').hidden = PRUEBA;
 }
 
 function pantallaClave(error = '') {
-  guardarSes(null); D = {}; charla = []; dlg.close();
+  guardarSes(null); D = {}; charla = []; agendaDatos = null; agendaPedida = 0; dlg.close();
   $('#volver').hidden = $('#mas').hidden = $('#salir').hidden = $('#irinicio').hidden = true;
   $('#titulo').textContent = PANTALLAS.inicio; history.replaceState(null, '', location.pathname); tab = 'inicio'; document.body.classList.remove('inicio'); document.body.classList.add('entrada');
   main.innerHTML = `<form class="entrar"><label>Correo<input name="email" type="email" autocomplete="username" required></label>

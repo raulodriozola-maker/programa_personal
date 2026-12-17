@@ -202,3 +202,7 @@ body[data-pantalla="dolar"] { --sec: var(--c-me); }
 #decir button:disabled { opacity: .5; }
 #decir #mic { padding: 0 14px; font-size: 20px; background: var(--caja); border: 1px solid var(--linea); }
 #decir #mic.grabando { background: var(--alerta); color: #fff; }
+/* Agenda */
+.cita { display: flex; gap: 14px; padding: 13px 16px; margin-bottom: 8px; background: var(--caja); border: 1px solid var(--linea); border-radius: 14px; }
+.cita b { flex: none; min-width: 58px; color: var(--c-me); }
+.cita span { overflow-wrap: anywhere; }
