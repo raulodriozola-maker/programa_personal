@@ -5,6 +5,9 @@ document.documentElement.dataset.modo = new URLSearchParams(location.search).get
 const $ = s => document.querySelector(s);
 const main = $('#main'), dlg = $('#dlg');
 const PROP = { casa: 'Casa', san_luis: 'San Luis' };
+// Personal = gasto sin propiedad (así se guarda: vacío).
+const FILTROS = [['', 'Todas'], ['casa', 'Casa'], ['personal', 'Personal'], ['san_luis', 'San Luis']];
+const esDe = g => !casa || (g.propiedad || 'personal') === casa;
 const MINUTOS = Infinity; // entra solo mientras el teléfono esté desbloqueado; la clave se pide solo si se toca "Salir" o la sesión se cierra (antes eran 10 minutos)
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -133,7 +136,7 @@ const corto = v => v >= 1e6 ? (v / 1e6).toFixed(1).replace('.', ',') + ' M' : v 
 function graficoMeses(moneda) {
   const meses = []; let m = mes;
   for (let i = 0; i < 6; i++) { meses.unshift(m); m = mesAnterior(m); }
-  const val = meses.map(x => D.gastos.filter(g => g.moneda === moneda && g.fecha.startsWith(x) && (!casa || g.propiedad === casa)).reduce((s, g) => s + Number(g.monto), 0));
+  const val = meses.map(x => D.gastos.filter(g => g.moneda === moneda && g.fecha.startsWith(x) && esDe(g)).reduce((s, g) => s + Number(g.monto), 0));
   const max = Math.max(...val);
   if (!max) return '';
   const W = 320, bw = 34, gap = (W - 6 * bw) / 7;
@@ -173,10 +176,10 @@ function aproximado(l) {
   const uyu = l.filter(g => g.moneda === 'UYU').reduce((t, g) => t + Number(g.monto), 0);
   return `<p class="sub aprox">≈ <b>${esc(plata(Math.round(uyu + usd * c.valor), 'UYU'))}</b> en total, contando los dólares a $ ${c.valor.toLocaleString('es-UY', { maximumFractionDigits: 2 })} (BCU)</p>`;
 }
-const gastosDelMes = () => D.gastos.filter(g => g.fecha.startsWith(mes) && (!casa || g.propiedad === casa)).sort((a, b) => b.fecha.localeCompare(a.fecha));
+const gastosDelMes = () => D.gastos.filter(g => g.fecha.startsWith(mes) && esDe(g)).sort((a, b) => b.fecha.localeCompare(a.fecha));
 const nombreMes = m => MESES[Number(m.slice(5)) - 1] + ' ' + m.slice(0, 4);
 // Mes y casa: se eligen arriba y valen para Gastos, Categorías y Gráficos.
-const cabecera = () => `<input type="month" id="mes" value="${mes}" aria-label="Mes"><div class="seg filtro">${[['', 'Todas'], ['casa', 'Casa'], ['san_luis', 'San Luis']].map(([v, t]) => `<label><input type="radio" name="casa" value="${v}"${casa === v ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
+const cabecera = () => `<input type="month" id="mes" value="${mes}" aria-label="Mes"><div class="seg filtro">${FILTROS.map(([v, t]) => `<label><input type="radio" name="casa" value="${v}"${casa === v ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
 let consulta = '';
 // Busca en todos los meses por categoría, detalle, casa, monto o fecha.
 function resultadosBusqueda() {
@@ -190,7 +193,7 @@ function resultadosBusqueda() {
 const VISTAS = {
   gastos() {
     const l = gastosDelMes(), tipos = new Set(l.map(g => g.categoria)).size;
-    return cabecera() + totales([[casa ? 'Gastado en ' + PROP[casa] : 'Gastado en el mes', sumas(l, 'monto')]]) + aproximado(l) +
+    return cabecera() + totales([[casa === 'personal' ? 'Gastos personales' : casa ? 'Gastado en ' + PROP[casa] : 'Gastado en el mes', sumas(l, 'monto')]]) + aproximado(l) +
       '<label class="foto-factura">📷 Foto de una factura (sacar o elegir)<input id="foto" type="file" accept="image/*" hidden></label>' +
       `<a class="boton-cat" href="#categorias"><b>Categorías</b><span>${tipos ? tipos + (tipos === 1 ? ' tipo de gasto' : ' tipos de gasto') + ' este mes' : 'No hay gastos este mes'}</span></a>` +
       '<div class="atajos"><a class="exportar" href="#buscar">Buscar</a><a class="exportar" href="#graficos">Gráficos</a><a class="exportar" href="#repetidos">Se repiten</a><button id="exportar" class="exportar">Excel</button></div>';
@@ -215,11 +218,11 @@ const VISTAS = {
     return totales([[c + ' · ' + nombreMes(mes), `<b>${plata(l.reduce((t, g) => t + Number(g.monto), 0), m)}</b>`]]) +
       (l.length ? l.map(g => fila(g.id, dia(g.fecha), [PROP[g.propiedad], g.detalle].filter(Boolean).join(' · '), plata(g.monto, g.moneda))).join('') : '<p class="vacio">No hay gastos de esta categoría este mes.</p>');
   },  graficos() {
-    const l = D.gastos.filter(g => g.fecha.startsWith(mes) && (!casa || g.propiedad === casa));
+    const l = D.gastos.filter(g => g.fecha.startsWith(mes) && esDe(g));
     const cat = {};
     for (const g of l) { const k = g.categoria + '|' + g.moneda; cat[k] = (cat[k] || 0) + Number(g.monto); }
     const orden = Object.entries(cat).sort((a, b) => b[1] - a[1]);
-    const filtro = `<div class="seg filtro">${[['', 'Todas'], ['casa', 'Casa'], ['san_luis', 'San Luis']].map(([v, t]) => `<label><input type="radio" name="casa" value="${v}"${casa === v ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
+    const filtro = `<div class="seg filtro">${FILTROS.map(([v, t]) => `<label><input type="radio" name="casa" value="${v}"${casa === v ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
     const reparto = dona(orden, 'UYU') + dona(orden, 'USD'), meses = graficoMeses('UYU') + graficoMeses('USD');
     return `<input type="month" id="mes" value="${mes}" aria-label="Mes">` + filtro +
       '<h2>Reparto del mes</h2>' + (reparto || '<p class="vacio">No hay gastos este mes.</p>') +
@@ -527,6 +530,7 @@ function vistaAsistente() {
   const globos = charla.map(m => `<p class="globo ${m.role === 'user' ? 'mio' : ''}${m.error ? ' alerta' : ''}">${esc(m.content)}</p>`).join('');
   return (charla.length ? '' : '<p class="vacio">Escribime lo que quieras anotar o preguntar.</p><div class="ejemplos">' + EJEMPLOS.map(e => `<button type="button" class="exportar" data-ejemplo="${esc(e)}">${esc(e)}</button>`).join('') + '</div>') +
     `<div id="charla" aria-live="polite">${globos}${esperando ? '<p class="globo">Pensando…</p>' : ''}</div>` +
+    `<button type="button" class="exportar" data-ejemplo="¿Qué mails importantes tengo?"${esperando ? ' disabled' : ''}>📧 Ver mis mails</button>` +
     `<form id="decir"><input name="mensaje" autocomplete="off" maxlength="2000" placeholder="Escribí acá…" aria-label="Mensaje" required><button type="button" id="mic" class="${grabador ? 'grabando' : ''}" aria-label="${grabador ? 'Terminar de hablar' : 'Hablar'}"${esperando ? ' disabled' : ''}>${grabador ? '⏹' : '🎤'}</button><button${esperando ? ' disabled' : ''}>Enviar</button></form>` +
     (grabador ? '<p class="sub d-lectura" role="status">Te escucho… tocá ⏹ cuando termines.</p>' : '');
 }
@@ -682,6 +686,7 @@ const elegido = (f, nombre) => {
 };
 const CATEGORIAS = ['panadería', 'supermercado', 'carnicería', 'verdulería', 'farmacia', 'combustible', 'ferretería', 'restaurante', 'ropa', 'salud', 'educación', 'regalos', 'varios'];
 const EMPRESAS = ['UTE', 'Antel', 'OSE', 'Contribución', 'Gas', 'Internet', 'Seguro', 'Gastos comunes'];
+const CASAS_GASTO = lista('propiedad', 'Propiedad', [['', 'Personal'], ['casa', 'Casa'], ['san_luis', 'San Luis']]);
 const CASAS = lista('propiedad', 'Propiedad', [['', '—'], ['casa', 'Casa'], ['san_luis', 'San Luis']]);
 
 // acciones: [[texto, funcion, clase]]. Cada función recibe los datos del formulario.
@@ -705,7 +710,7 @@ const borrar = (tabla, id) => ['Borrar', async () => { if (!confirm('¿Borrar? N
 
 // Gasto nuevo. Si viene de una foto, `pre` trae lo que se leyó y se rellena el formulario para que lo revise y toque Guardar.
 function nuevoGasto(pre) {
-  dialogo(pre ? 'Revisá y guardá' : 'Nuevo gasto', MONTO + MONEDA + desplegable('categoria', 'Categoría', D.gastos.map(g => g.categoria), CATEGORIAS) + campo('detalle', 'Detalle') + CASAS + campo('fecha', 'Fecha', `type="date" value="${hoy()}" required`),
+  dialogo(pre ? 'Revisá y guardá' : 'Nuevo gasto', MONTO + MONEDA + desplegable('categoria', 'Categoría', D.gastos.map(g => g.categoria), CATEGORIAS) + campo('detalle', 'Detalle') + CASAS_GASTO + campo('fecha', 'Fecha', `type="date" value="${hoy()}" required`),
     [['Guardar', f => db.ins('gastos', { fecha: f.fecha, monto: f.monto, moneda: f.moneda, categoria: elegido(f, 'categoria').toLowerCase(), detalle: f.detalle || null, propiedad: f.propiedad || null }), 'si']]);
   if (!pre) return;
   const q = n => dlg.querySelector(`[name="${n}"]`);
@@ -873,7 +878,7 @@ function csvResumen(mes) {
   };
   const num = n => String(Math.round(Number(n) * 100) / 100).replace('.', ',');
   const filas = [['Resumen del mes', mes], []];
-  for (const [clave, nombre] of [['casa', 'Casa'], ['san_luis', 'San Luis'], ['', 'Sin casa asignada']]) {
+  for (const [clave, nombre] of [['casa', 'Casa'], ['san_luis', 'San Luis'], ['', 'Personal']]) {
     const g = D.gastos.filter(x => x.fecha.startsWith(mes) && (x.propiedad || '') === clave).sort((a, b) => a.fecha.localeCompare(b.fecha));
     const f = D.facturas.filter(x => x.vence && x.vence.startsWith(mes) && (x.propiedad || '') === clave && x.estado !== 'descartada' && x.estado !== 'confirmar');
     if (!g.length && !f.length) continue;
@@ -909,7 +914,7 @@ function exportarResumen() {
 // ---------- Gastos que se repiten ----------
 function formRepetido(r) {
   dialogo(r ? 'Editar gasto que se repite' : 'Gasto que se repite cada mes',
-    MONTO + MONEDA + desplegable('categoria', 'Categoría', [...D.gastos, ...D.recurrentes].map(x => x.categoria), CATEGORIAS) + campo('detalle', 'Detalle') + CASAS +
+    MONTO + MONEDA + desplegable('categoria', 'Categoría', [...D.gastos, ...D.recurrentes].map(x => x.categoria), CATEGORIAS) + campo('detalle', 'Detalle') + CASAS_GASTO +
     campo('dia', 'Día del mes (1 a 28)', 'type="number" min="1" max="28" step="1" inputmode="numeric" required'),
     [[r ? 'Guardar cambios' : 'Guardar', f => {
       const dia = Number(f.dia), cat = elegido(f, 'categoria').toLowerCase();
@@ -928,7 +933,7 @@ function poner(valores) {
   }
 }
 function editarGasto(g) {
-  dialogo('Editar gasto', MONTO + MONEDA + desplegable('categoria', 'Categoría', D.gastos.map(x => x.categoria), CATEGORIAS) + campo('detalle', 'Detalle') + CASAS + campo('fecha', 'Fecha', 'type="date" required'),
+  dialogo('Editar gasto', MONTO + MONEDA + desplegable('categoria', 'Categoría', D.gastos.map(x => x.categoria), CATEGORIAS) + campo('detalle', 'Detalle') + CASAS_GASTO + campo('fecha', 'Fecha', 'type="date" required'),
     [['Guardar cambios', f => db.upd('gastos', g.id, { fecha: f.fecha, monto: f.monto, moneda: f.moneda, categoria: elegido(f, 'categoria').toLowerCase(), detalle: f.detalle || null, propiedad: f.propiedad || null }), 'si']]);
   poner({ monto: g.monto, moneda: g.moneda, categoria: g.categoria, detalle: g.detalle, propiedad: g.propiedad, fecha: g.fecha });
 }
