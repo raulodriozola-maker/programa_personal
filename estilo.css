@@ -199,7 +199,10 @@ body[data-pantalla="dolar"] { --sec: var(--c-me); }
 .ejemplos .exportar { margin-top: 10px; }
 .globo { max-width: 85%; width: fit-content; margin: 10px 0; padding: 11px 15px; border-radius: 16px; background: var(--caja); border: 1px solid var(--linea); white-space: pre-wrap; overflow-wrap: anywhere; }
 .globo.mio { margin-left: auto; background: var(--acento); border-color: var(--acento); color: var(--sobre); }
-#decir { display: flex; gap: 8px; position: sticky; bottom: 0; padding: 12px 0; background: var(--fondo); }
+#pie { position: sticky; bottom: 0; padding: 10px 0 12px; background: var(--fondo); }
+#decir { display: flex; gap: 8px; }
+.accesos { display: flex; gap: 8px; margin-bottom: 8px; }
+.accesos .exportar { flex: 1; width: auto; margin: 0; padding: 11px 6px; }
 #decir input { flex: 1; min-width: 0; margin: 0; }
 #decir button { font: inherit; font-weight: 700; padding: 0 18px; border: 0; border-radius: 12px; background: var(--acento); color: var(--sobre); cursor: pointer; }
 #decir button:disabled { opacity: .5; }

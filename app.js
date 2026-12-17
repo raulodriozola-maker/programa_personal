@@ -530,8 +530,8 @@ function vistaAsistente() {
   const globos = charla.map(m => `<p class="globo ${m.role === 'user' ? 'mio' : ''}${m.error ? ' alerta' : ''}">${esc(m.content)}</p>`).join('');
   return (charla.length ? '' : '<p class="vacio">Escribime lo que quieras anotar o preguntar.</p><div class="ejemplos">' + EJEMPLOS.map(e => `<button type="button" class="exportar" data-ejemplo="${esc(e)}">${esc(e)}</button>`).join('') + '</div>') +
     `<div id="charla" aria-live="polite">${globos}${esperando ? '<p class="globo">Pensando…</p>' : ''}</div>` +
-    `<button type="button" class="exportar" data-ejemplo="¿Qué mails importantes tengo?"${esperando ? ' disabled' : ''}>📧 Ver mis mails</button>` +
-    `<form id="decir"><input name="mensaje" autocomplete="off" maxlength="2000" placeholder="Escribí acá…" aria-label="Mensaje" required><button type="button" id="mic" class="${grabador ? 'grabando' : ''}" aria-label="${grabador ? 'Terminar de hablar' : 'Hablar'}"${esperando ? ' disabled' : ''}>${grabador ? '⏹' : '🎤'}</button><button${esperando ? ' disabled' : ''}>Enviar</button></form>` +
+    `<div id="pie"><div class="accesos"><a class="exportar" href="#inicio">⌂ Inicio</a><button type="button" class="exportar" data-ejemplo="¿Qué mails importantes tengo?"${esperando ? ' disabled' : ''}>📧 Ver mis mails</button></div>` +
+    `<form id="decir"><input name="mensaje" autocomplete="off" maxlength="2000" placeholder="Escribí acá…" aria-label="Mensaje" required><button type="button" id="mic" class="${grabador ? 'grabando' : ''}" aria-label="${grabador ? 'Terminar de hablar' : 'Hablar'}"${esperando ? ' disabled' : ''}>${grabador ? '⏹' : '🎤'}</button><button${esperando ? ' disabled' : ''}>Enviar</button></form></div>` +
     (grabador ? '<p class="sub d-lectura" role="status">Te escucho… tocá ⏹ cuando termines.</p>' : '');
 }
 async function pedirAsistente(cuerpo, que = 'charlar') {
@@ -1008,6 +1008,21 @@ const fallo = e => {
   $('#reintentar').onclick = () => pintar().catch(fallo);
 };
 
+// El teléfono puede quedarse con la versión vieja: al abrir o volver a la app se fija si hay otra publicada y se recarga sola.
+// Una sola vez por versión, y nunca con algo a medio escribir, cargar o grabar.
+const VERSION = document.querySelector('script[src*="app.js"]').src.split('?v=')[1];
+async function buscarVersion() {
+  try {
+    const r = await fetch(location.pathname, { cache: 'reload' });
+    const nueva = r.ok && ((await r.text()).match(/app\.js\?v=(\d+)/) || [])[1];
+    if (!nueva || nueva === VERSION || sessionStorage.getItem('recargada') === nueva) return;
+    if (dlg.open || grabador || esperando || charla.length || [...main.querySelectorAll('input[name=mensaje], .entrar input')].some(i => i.value)) return;
+    sessionStorage.setItem('recargada', nueva);
+    location.reload();
+  } catch { /* sin internet: sigue con la que tiene */ }
+}
+buscarVersion();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') buscarVersion(); });
 document.addEventListener('pointerdown', () => { if (ses) marcarUso(); });
 document.addEventListener('visibilitychange', () => {
   if (PRUEBA || !ses) return;
