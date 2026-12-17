@@ -608,18 +608,21 @@ async function enviar(mensaje, conVoz = false) {
   if (tab === 'asistente') { await pintar(); alFinal(); }
 }
 
-// ---------- Agenda: lo de Google Calendar (solo para verlo); la manda el reloj de Google cada hora ----------
+// ---------- Agenda: lo de Google Calendar, con una casilla para sacar lo hecho (Google Calendar no cambia); la manda el reloj de Google cada hora ----------
 let agendaDatos = null, agendaError = '', agendaPedida = 0;
 function vistaAgenda() {
   if (agendaError && !agendaDatos) return `<p class="vacio">${esc(agendaError)}</p>`;
   if (!agendaDatos) return '<p class="vacio">Trayendo la agenda…</p>';
   if (!agendaDatos.actualizada) return '<p class="vacio">La agenda todavía no llegó desde Google Calendar.</p>';
   const h = hoy(), maniana = new Date(Date.parse(h) + 864e5).toISOString().slice(0, 10), dias = {};
-  for (const e of agendaDatos.eventos) if (e.fecha >= h) (dias[e.fecha] ||= []).push(e);
+  for (const e of agendaDatos.eventos) if (e.fecha >= h && !e.hecha) (dias[e.fecha] ||= []).push(e);
+  const hechas = agendaDatos.eventos.filter(e => e.fecha >= h && e.hecha);
+  const cita = (e, cuando) => `<label class="cita${e.hecha ? ' hecha' : ''}"><input type="checkbox" data-cita="${agendaDatos.eventos.indexOf(e)}"${e.hecha ? ' checked' : ''}><b>${esc(cuando)}</b><span>${esc(e.titulo)}</span></label>`;
   const nombre = f => f === h ? 'Hoy' : f === maniana ? 'Mañana' : new Intl.DateTimeFormat('es-UY', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(f));
-  const lista = Object.keys(dias).sort().map(f => `<h2>${esc(nombre(f))}</h2>` + dias[f].map(e => `<div class="cita"><b>${esc(e.hora || 'Todo el día')}</b><span>${esc(e.titulo)}</span></div>`).join('')).join('');
+  const lista = Object.keys(dias).sort().map(f => `<h2>${esc(nombre(f))}</h2>` + dias[f].map(e => cita(e, e.hora || 'Todo el día')).join('')).join('');
   const cuando = new Intl.DateTimeFormat('es-UY', { timeZone: 'America/Montevideo', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(agendaDatos.actualizada));
-  return (lista || '<p class="vacio">No tenés nada anotado en las próximas dos semanas.</p>') + `<p class="sub nota">De Google Calendar, actualizada el ${esc(cuando)}. Para anotar o cambiar una cita, hacelo en Google Calendar.</p>`;
+  return (lista || `<p class="vacio">${hechas.length ? 'No te queda nada pendiente.' : 'No tenés nada anotado en las próximas dos semanas.'}</p>`) +
+    (hechas.length ? `<details class="hechas"><summary>Hechas (${hechas.length})</summary>${hechas.map(e => cita(e, dia(e.fecha).slice(0, 5))).join('')}</details>` : '') + `<p class="sub nota">De Google Calendar, actualizada el ${esc(cuando)}. Para anotar o cambiar una cita, hacelo en Google Calendar. Lo que tildes acá no se borra de ahí.</p>`;
 }
 async function traerAgenda() {
   if (Date.now() - agendaPedida < 60000) return;
@@ -629,7 +632,17 @@ async function traerAgenda() {
     else agendaDatos = await pedirAsistente({}, 'agenda');
     agendaError = '';
   } catch (x) { agendaError = x.message || 'No pude traer la agenda.'; agendaPedida = 0; }
-  if (tab === 'agenda') main.innerHTML = (PRUEBA ? '<div class="prueba">MODO DE PRUEBA: datos inventados, no se guardan.</div>' : '') + vistaAgenda();
+  pintarAgenda();
+}
+const pintarAgenda = () => { if (tab === 'agenda') main.innerHTML = (PRUEBA ? '<div class="prueba">MODO DE PRUEBA: datos inventados, no se guardan.</div>' : '') + vistaAgenda(); };
+// Se guarda de a una, en orden, para que dos toques seguidos no se pisen. Si falla, la casilla vuelve a como estaba.
+let guardandoCita = Promise.resolve();
+function marcarCita(e, hecha) {
+  e.hecha = hecha; pintarAgenda();
+  guardandoCita = guardandoCita.then(async () => {
+    try { if (!PRUEBA) await pedirAsistente({ marcar: { clave: [e.fecha, e.hora || '', e.titulo].join('|'), hecha } }, 'agenda'); }
+    catch { e.hecha = !hecha; pintarAgenda(); alert('No se pudo guardar. Probá de nuevo.'); }
+  });
 }
 
 async function pintar() {
@@ -978,6 +991,7 @@ main.addEventListener('change', e => { if (e.target.id === 'foto' && e.target.fi
 for (const tipo of ['pointerdown', 'pointermove']) main.addEventListener(tipo, e => { if (e.target.closest('#graf-dolar')) verDiaDolar(e); });
 main.addEventListener('input', e => { if (e.target.id === 'q') { consulta = e.target.value; $('#resultados').innerHTML = resultadosBusqueda(); } });
 main.addEventListener('change', e => {
+  if (e.target.dataset.cita) return marcarCita(agendaDatos.eventos[e.target.dataset.cita], e.target.checked);
   if (e.target.id === 'mes' && e.target.value) { mes = e.target.value; pintar().catch(fallo); }
   if (e.target.name === 'casa') { casa = e.target.value; pintar().catch(fallo); }
   if (e.target.name === 'rango') { rango = e.target.value; pintar().catch(fallo); }

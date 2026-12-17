@@ -209,3 +209,7 @@ body[data-pantalla="dolar"] { --sec: var(--c-me); }
 .cita { display: flex; gap: 14px; padding: 13px 16px; margin-bottom: 8px; background: var(--caja); border: 1px solid var(--linea); border-radius: 14px; }
 .cita b { flex: none; min-width: 58px; color: var(--c-me); }
 .cita span { overflow-wrap: anywhere; }
+label.cita { align-items: center; margin-top: 0; font-size: inherit; color: var(--texto); cursor: pointer; }
+.cita input { flex: none; width: 26px; height: 26px; margin: 0; padding: 0; accent-color: var(--c-me); }
+.cita.hecha span { text-decoration: line-through; color: var(--suave); }
+.hechas summary { padding: 14px 4px; font-weight: 700; color: var(--suave); cursor: pointer; }
