@@ -88,6 +88,11 @@ a.fila { text-decoration: none; }
 /* Inicio al alcance del pulgar, abajo a la izquierda */
 #irinicio { position: fixed; left: 20px; bottom: calc(env(safe-area-inset-bottom) + 23px); height: 52px; padding: 0 22px; border-radius: 26px; border: 1px solid var(--linea); background: var(--caja); color: var(--acento); font: inherit; font-size: 17px; font-weight: 700; box-shadow: 0 8px 22px #0003; cursor: pointer; }
 #irinicio:active { transform: scale(.95); }
+/* Asistente: la barra para escribir siempre al fondo; "Inicio" flota justo encima, a la izquierda de los botones chicos */
+body[data-pantalla="asistente"] main { display: flex; flex-direction: column; min-height: calc(100dvh - 48px - env(safe-area-inset-top)); padding-bottom: 0; box-sizing: border-box; }
+body[data-pantalla="asistente"] #charla { flex: 1; }
+body[data-pantalla="asistente"] #irinicio { bottom: calc(env(safe-area-inset-bottom) + 74px); height: 44px; padding: 0 18px; font-size: 15px; z-index: 5; }
+body[data-pantalla="asistente"] .ia-chips { padding-left: 128px; }
 [hidden] { display: none !important; }
 
 /* Formularios */

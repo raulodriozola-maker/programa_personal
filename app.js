@@ -543,7 +543,7 @@ function vistaAsistente() {
   const globo = m => m.role === 'user' ? `<p class="globo mio">${esc(m.content)}</p>`
     : `<div class="ia-fila">${AVATAR}<p class="globo${m.error ? ' alerta' : ''}">${esc(m.content)}</p></div>`;
   const pensando = esperando ? `<div class="ia-fila">${AVATAR}<p class="globo pensando" aria-label="Pensando"><i></i><i></i><i></i></p></div>` : '';
-  const chips = charla.length ? `<div class="ia-chips"><a href="#inicio">⌂ Inicio</a><button type="button" data-nueva${esperando ? ' disabled' : ''}>＋ Nueva charla</button>` + ATAJOS.slice(0, 2).map(([i, t, q]) => `<button type="button" data-ejemplo="${esc(q)}"${esperando ? ' disabled' : ''}>${i} ${esc(t)}</button>`).join('') + '</div>' : '<div class="ia-chips"><a href="#inicio">⌂ Inicio</a></div>';
+  const chips = charla.length ? `<div class="ia-chips"><button type="button" data-nueva${esperando ? ' disabled' : ''}>＋ Nueva charla</button>` + ATAJOS.slice(0, 2).map(([i, t, q]) => `<button type="button" data-ejemplo="${esc(q)}"${esperando ? ' disabled' : ''}>${i} ${esc(t)}</button>`).join('') + '</div>' : '';
   return (charla.length ? '' : portada) +
     `<div id="charla" aria-live="polite">${charla.map(globo).join('')}${pensando}</div>` +
     `<div id="pie">${chips}<form id="decir"><input name="mensaje" autocomplete="off" maxlength="2000" placeholder="${grabador ? 'Te escucho… tocá ⏹ al terminar' : 'Escribile a tu asistente…'}" aria-label="Mensaje" required>` +
@@ -677,7 +677,7 @@ async function pintar() {
   document.body.dataset.pantalla = tab;
   $('#titulo').textContent = tab === 'categoria' ? catSel.split('|')[0] : PANTALLAS[tab];
   $('#volver').hidden = tab === 'inicio';
-  $('#irinicio').hidden = tab === 'inicio' || tab === 'asistente'; // ahí taparía el cuadro para escribir
+  $('#irinicio').hidden = tab === 'inicio'; // en Asistente va más arriba, para no tapar el cuadro de escribir (estilo.css)
   $('#volver').textContent = '‹ ' + (ATRAS(tab) === 'inicio' ? 'Inicio' : PANTALLAS[ATRAS(tab)]);
   $('#mas').hidden = tab === 'inicio' || tab === 'avisos' || tab === 'dolar' || tab === 'asistente' || tab === 'agenda' || ['graficos', 'categorias', 'categoria', 'buscar'].includes(tab);
   $('#salir').hidden = PRUEBA;
