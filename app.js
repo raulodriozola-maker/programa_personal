@@ -525,14 +525,30 @@ function vistaDolar() {
 
 // ---------- Asistente: se le escribe como a una persona; anota y contesta con lo que hay cargado ----------
 let charla = [], esperando = false;
-const EJEMPLOS = ['Gasté 350 en panadería', '¿Cuánto gasté este mes?', '¿Quién me debe?', '¿Qué facturas tengo pendientes?'];
+// Atajos de la portada: [ícono, texto, lo que se le pregunta]. "escribir" deja la frase empezada para completarla.
+const ATAJOS = [
+  ['📧', 'Mis mails', '¿Qué mails importantes tengo?'],
+  ['📅', 'Mi día', '¿Qué tengo hoy y mañana en la agenda?'],
+  ['💰', 'Gastos del mes', '¿Cuánto gasté este mes?'],
+  ['🧾', 'Facturas', '¿Qué facturas tengo pendientes?'],
+  ['🤝', 'Quién me debe', '¿Quién me debe plata?'],
+  ['✍️', 'Anotar un gasto', 'Gasté ', 'escribir'],
+];
+const AVATAR = '<span class="ia-avatar" aria-hidden="true">✦</span>';
 function vistaAsistente() {
-  const globos = charla.map(m => `<p class="globo ${m.role === 'user' ? 'mio' : ''}${m.error ? ' alerta' : ''}">${esc(m.content)}</p>`).join('');
-  return (charla.length ? '' : '<p class="vacio">Escribime lo que quieras anotar o preguntar.</p><div class="ejemplos">' + EJEMPLOS.map(e => `<button type="button" class="exportar" data-ejemplo="${esc(e)}">${esc(e)}</button>`).join('') + '</div>') +
-    `<div id="charla" aria-live="polite">${globos}${esperando ? '<p class="globo">Pensando…</p>' : ''}</div>` +
-    `<div id="pie"><div class="accesos"><a class="exportar" href="#inicio">⌂ Inicio</a><button type="button" class="exportar" data-ejemplo="¿Qué mails importantes tengo?"${esperando ? ' disabled' : ''}>📧 Ver mis mails</button></div>` +
-    `<form id="decir"><input name="mensaje" autocomplete="off" maxlength="2000" placeholder="Escribí acá…" aria-label="Mensaje" required><button type="button" id="mic" class="${grabador ? 'grabando' : ''}" aria-label="${grabador ? 'Terminar de hablar' : 'Hablar'}"${esperando ? ' disabled' : ''}>${grabador ? '⏹' : '🎤'}</button><button${esperando ? ' disabled' : ''}>Enviar</button></form></div>` +
-    (grabador ? '<p class="sub d-lectura" role="status">Te escucho… tocá ⏹ cuando termines.</p>' : '');
+  const hora = Number(new Intl.DateTimeFormat('es-UY', { timeZone: 'America/Montevideo', hour: 'numeric', hour12: false }).format(new Date()));
+  const saludo = hora < 6 ? 'Buenas noches' : hora < 13 ? 'Buenos días' : hora < 20 ? 'Buenas tardes' : 'Buenas noches';
+  const portada = `<section class="ia-portada">${AVATAR}<h2>${saludo}</h2><p>¿En qué te ayudo? Preguntame o contame algo para anotar.</p></section>` +
+    '<div class="ia-atajos">' + ATAJOS.map(([i, t, q, modo]) => `<button type="button" ${modo ? 'data-escribir' : 'data-ejemplo'}="${esc(q)}"${esperando ? ' disabled' : ''}><span>${i}</span>${esc(t)}</button>`).join('') + '</div>';
+  const globo = m => m.role === 'user' ? `<p class="globo mio">${esc(m.content)}</p>`
+    : `<div class="ia-fila">${AVATAR}<p class="globo${m.error ? ' alerta' : ''}">${esc(m.content)}</p></div>`;
+  const pensando = esperando ? `<div class="ia-fila">${AVATAR}<p class="globo pensando" aria-label="Pensando"><i></i><i></i><i></i></p></div>` : '';
+  const chips = charla.length ? `<div class="ia-chips"><a href="#inicio">⌂ Inicio</a><button type="button" data-nueva${esperando ? ' disabled' : ''}>＋ Nueva charla</button>` + ATAJOS.slice(0, 2).map(([i, t, q]) => `<button type="button" data-ejemplo="${esc(q)}"${esperando ? ' disabled' : ''}>${i} ${esc(t)}</button>`).join('') + '</div>' : '<div class="ia-chips"><a href="#inicio">⌂ Inicio</a></div>';
+  return (charla.length ? '' : portada) +
+    `<div id="charla" aria-live="polite">${charla.map(globo).join('')}${pensando}</div>` +
+    `<div id="pie">${chips}<form id="decir"><input name="mensaje" autocomplete="off" maxlength="2000" placeholder="${grabador ? 'Te escucho… tocá ⏹ al terminar' : 'Escribile a tu asistente…'}" aria-label="Mensaje" required>` +
+    `<button type="button" id="mic" class="${grabador ? 'grabando' : ''}" aria-label="${grabador ? 'Terminar de hablar' : 'Hablar'}"${esperando ? ' disabled' : ''}>${grabador ? '⏹' : '🎤'}</button>` +
+    `<button id="enviar" aria-label="Enviar"${esperando ? ' disabled' : ''}>➤</button></form></div>`;
 }
 async function pedirAsistente(cuerpo, que = 'charlar') {
   if (Date.now() > ses.vence) await auth('refresh_token', { refresh_token: ses.refresh });
@@ -989,7 +1005,7 @@ $('#mas').onclick = () => NUEVO[tab]();
 $('#irinicio').onclick = () => { location.hash = 'inicio'; };
 $('#salir').onclick = () => pantallaClave();
 main.addEventListener('submit', e => { if (e.target.id === 'decir') { e.preventDefault(); enviar(e.target.mensaje.value).catch(fallo); } });
-main.addEventListener('click', e => { const ej = e.target.closest('[data-ejemplo]'); if (ej) return enviar(ej.dataset.ejemplo).catch(fallo); if (e.target.closest('#mic')) return microfono().catch(fallo); if (e.target.closest('#exportar')) return exportarResumen(); const ad = e.target.closest('#actualizar-dolar'); if (ad) { ad.disabled = true; ad.textContent = 'Actualizando…'; return traerHistoria(true); } const pg = e.target.closest('[data-pago]'); if (pg) return anotarPago(pg.dataset.pago); const cb = e.target.closest('[data-cat]'); if (cb) { catSel = cb.dataset.cat; location.hash = 'categoria'; return; } const f = e.target.closest('.fila'); if (f?.dataset.id) detalle(f.dataset.id); });
+main.addEventListener('click', e => { const ej = e.target.closest('[data-ejemplo]'); if (ej) return enviar(ej.dataset.ejemplo).catch(fallo); const es = e.target.closest('[data-escribir]'); if (es) { const i = main.querySelector('[name=mensaje]'); i.value = es.dataset.escribir; i.focus(); return; } if (e.target.closest('[data-nueva]')) { charla = []; return pintar().catch(fallo); } if (e.target.closest('#mic')) return microfono().catch(fallo); if (e.target.closest('#exportar')) return exportarResumen(); const ad = e.target.closest('#actualizar-dolar'); if (ad) { ad.disabled = true; ad.textContent = 'Actualizando…'; return traerHistoria(true); } const pg = e.target.closest('[data-pago]'); if (pg) return anotarPago(pg.dataset.pago); const cb = e.target.closest('[data-cat]'); if (cb) { catSel = cb.dataset.cat; location.hash = 'categoria'; return; } const f = e.target.closest('.fila'); if (f?.dataset.id) detalle(f.dataset.id); });
 main.addEventListener('change', e => { if (e.target.id === 'foto' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; gastoDesdeFoto(f); } });
 for (const tipo of ['pointerdown', 'pointermove']) main.addEventListener(tipo, e => { if (e.target.closest('#graf-dolar')) verDiaDolar(e); });
 main.addEventListener('input', e => { if (e.target.id === 'q') { consulta = e.target.value; $('#resultados').innerHTML = resultadosBusqueda(); } });
