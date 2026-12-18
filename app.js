@@ -621,6 +621,7 @@ async function enviar(mensaje, conVoz = false) {
   try { const t = (await preguntar(mensaje, historial)).texto; actual.push({ role: 'assistant', content: t }); if (conVoz) decirEnVoz(t); }
   catch (x) { actual.push({ role: 'assistant', content: x.message, error: true }); }
   esperando = false;
+  agendaPedida = 0; // si el asistente agendó o cambió algo, la Agenda lo trae de nuevo al abrirla
   if (tab === 'asistente') { await pintar(); alFinal(); }
 }
 
