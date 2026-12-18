@@ -641,7 +641,7 @@ function vistaAgenda() {
   const lista = Object.keys(dias).sort().map(f => `<h2>${esc(nombre(f))}</h2>` + dias[f].map(e => cita(e, e.hora || 'Todo el día')).join('')).join('');
   const cuando = new Intl.DateTimeFormat('es-UY', { timeZone: 'America/Montevideo', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(agendaDatos.actualizada));
   return elegir + (lista || `<p class="vacio">${hechas.length ? 'No te queda nada pendiente.' : 'No tenés nada anotado en las próximas dos semanas.'}</p>`) +
-    (hechas.length ? `<details class="hechas"><summary>Hechas (${hechas.length})</summary>${hechas.map(e => cita(e, dia(e.fecha).slice(0, 5))).join('')}</details>` : '') + `<p class="sub nota">De Google Calendar, actualizada el ${esc(cuando)}. Para anotar o cambiar una cita, hacelo en Google Calendar. Lo que tildes acá no se borra de ahí.</p>`;
+    (hechas.length ? `<details class="hechas"><summary>Hechas (${hechas.length})</summary>${hechas.map(e => cita(e, dia(e.fecha).slice(0, 5))).join('')}</details>` : '') + `<p class="sub nota">De Google Calendar, actualizada el ${esc(cuando)}. Con ＋ cargás una cita nueva en Google Calendar; para cambiarla o borrarla, hacelo ahí. Lo que tildes acá no se borra de ahí.</p>`;
 }
 async function traerAgenda() {
   if (Date.now() - agendaPedida < 60000) return;
@@ -679,7 +679,7 @@ async function pintar() {
   $('#volver').hidden = tab === 'inicio';
   $('#irinicio').hidden = tab === 'inicio'; // en Asistente va más arriba, para no tapar el cuadro de escribir (estilo.css)
   $('#volver').textContent = '‹ ' + (ATRAS(tab) === 'inicio' ? 'Inicio' : PANTALLAS[ATRAS(tab)]);
-  $('#mas').hidden = tab === 'inicio' || tab === 'avisos' || tab === 'dolar' || tab === 'asistente' || tab === 'agenda' || ['graficos', 'categorias', 'categoria', 'buscar'].includes(tab);
+  $('#mas').hidden = tab === 'inicio' || tab === 'avisos' || tab === 'dolar' || tab === 'asistente' || ['graficos', 'categorias', 'categoria', 'buscar'].includes(tab);
   $('#salir').hidden = PRUEBA;
 }
 
@@ -784,6 +784,15 @@ const NUEVO = {
   gastos: () => nuevoGasto(),
   me_deben: () => nuevoPrestamo('me_deben'),
   debo: () => nuevoPrestamo('debo'),
+  // Cita nueva: va directo a Google Calendar (calendario principal) y aparece en la Agenda.
+  agenda: () => dialogo('Nueva cita en Google Calendar', campo('titulo', 'Qué es', 'maxlength="100" placeholder="Ej.: Dentista" required') +
+    campo('fecha', 'Día', `type="date" value="${hoy()}" min="${hoy()}" required`) + campo('hora', 'Hora (vacío = todo el día)', 'type="time"') +
+    lista('minutos', 'Dura', [['60', '1 hora'], ['30', 'Media hora'], ['90', '1 hora y media'], ['120', '2 horas'], ['240', '4 horas']]),
+    [['Guardar', async f => {
+      if (PRUEBA) { agendaDatos ||= { actualizada: new Date().toISOString(), eventos: [] }; agendaDatos.eventos.push({ fecha: f.fecha, hora: f.hora, titulo: f.titulo, tipo: 'personal', clave: 'p' + Date.now() }); agendaDatos.eventos.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.hora.localeCompare(b.hora)); }
+      else { await pedirAsistente({ nueva: { titulo: f.titulo, fecha: f.fecha, hora: f.hora, minutos: Number(f.minutos) } }, 'agenda'); agendaPedida = 0; }
+      agendaTipo = 'personal';
+    }, 'si']]),
   repetidos: () => formRepetido(null),
   facturas: () => dialogo('Nueva factura', desplegable('empresa', 'Empresa', D.facturas.map(f => f.empresa), EMPRESAS) + CASAS + MONTO + MONEDA + campo('vence', 'Vence', 'type="date"'),
     [['Guardar', f => db.ins('facturas', { empresa: elegido(f, 'empresa'), propiedad: f.propiedad || null, monto: f.monto, moneda: f.moneda, vence: f.vence || null }), 'si']]),};
