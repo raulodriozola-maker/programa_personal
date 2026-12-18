@@ -254,7 +254,7 @@ const VISTAS = {
       tarjeta('facturas', 'Facturas', 'factura', 'var(--c-fact)', vencida) +
       `<a class="tarjeta ancha" href="#avisos" style="--t:${atrasado ? 'var(--alerta)' : 'var(--ok)'};--i:${i++}"><span class="icono">${hayAvisos ? ICONOS.campana : ICONOS.ok}</span><span class="nombre">Avisos</span>${estado(atrasado)}</a>` +
       `<a class="tarjeta ancha" href="#dolar" style="--t:var(--c-me);--i:${i++}"><span class="icono">${ICONOS.dolar}</span><span class="nombre">Dólar</span></a>` +
-      '</div>';
+      '</div><div id="avisos-mails" class="avisos-mails"></div>';
   },  avisos() {
     const { atender, novedades } = datosAvisos();
     localStorage.setItem('avisos_visto', Date.now()); // lo que se ve ahora ya no cuenta como novedad la próxima vez
@@ -427,6 +427,55 @@ function generarRepetidos() {
     return hizo;
   })().finally(() => { generando = null; });
   return generando;
+}
+
+// ---------- Avisos de mails nuevos (notificaciones de la app) ----------
+// sw.js recibe el aviso aunque la app esté cerrada. En iPhone solo anda con la app agregada a la pantalla de inicio.
+const puedeAvisar = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const instalada = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const esIphone = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+if ('serviceWorker' in navigator && !PRUEBA) navigator.serviceWorker.register('sw.js').catch(() => {});
+async function suscripcionActual() {
+  if (!puedeAvisar()) return null;
+  const reg = await navigator.serviceWorker.getRegistration();
+  return reg ? reg.pushManager.getSubscription() : null;
+}
+async function pintarAvisosMails() {
+  const el = $('#avisos-mails');
+  if (!el) return;
+  if (PRUEBA) { el.innerHTML = '<button type="button" class="chico" data-avisos="activar">🔔 Avisarme cuando entra un mail</button>'; return; }
+  if (!puedeAvisar()) {
+    el.innerHTML = esIphone() && !instalada() ? '<p class="sub">🔔 Para que te avise de los mails nuevos: en Safari tocá Compartir → «Agregar a inicio», y abrí la app desde ese ícono.</p>' : '';
+    return;
+  }
+  const activos = (await suscripcionActual().catch(() => null)) && Notification.permission === 'granted';
+  el.innerHTML = activos
+    ? '<p class="sub">🔔 Te aviso de los mails nuevos · <button type="button" class="enlace" data-avisos="probar">Probar</button> · <button type="button" class="enlace" data-avisos="apagar">Apagar</button></p>'
+    : Notification.permission === 'denied'
+      ? '<p class="sub">🔕 Los avisos están bloqueados. Activalos en Configuración del teléfono → Notificaciones → Asistente IA.</p>'
+      : '<button type="button" class="chico" data-avisos="activar">🔔 Avisarme cuando entra un mail</button>';
+}
+const bytesDeB64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0));
+async function avisosMails(que, boton) {
+  if (PRUEBA) return alert('En el modo de prueba no se activan los avisos.');
+  boton.disabled = true;
+  try {
+    if (que === 'probar') {
+      const r = await pedirAsistente({ probar: true }, 'push');
+      if (!r.entregados) alert('No pude mandar la prueba. Apagá y volvé a activar los avisos.');
+    } else if (que === 'apagar') {
+      const s = await suscripcionActual();
+      if (s) { await pedirAsistente({ quitar: s.endpoint }, 'push').catch(() => {}); await s.unsubscribe(); }
+    } else {
+      if (await Notification.requestPermission() !== 'granted') throw new Error('Sin permiso no te puedo avisar. Si te arrepentís, activalo en Configuración del teléfono → Notificaciones → Asistente IA.');
+      const reg = await navigator.serviceWorker.register('sw.js');
+      await navigator.serviceWorker.ready;
+      const { clave } = await pedirAsistente({}, 'push');
+      const s = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytesDeB64(clave) });
+      await pedirAsistente({ suscripcion: s.toJSON() }, 'push');
+    }
+  } catch (x) { alert(x.message || 'No pude activar los avisos.'); }
+  await pintarAvisosMails();
 }
 
 // Dólar del BCU (interbancario, cierre del último día hábil), de datosUruguay (CC BY 4.0). Se pide una vez por día y queda guardado.
@@ -672,7 +721,7 @@ async function pintar() {
   if (await generarRepetidos()) await cargar();
   main.innerHTML = (PRUEBA ? '<div class="prueba">MODO DE PRUEBA: datos inventados, no se guardan.</div>' : '') + VISTAS[tab]();
   document.body.classList.toggle('inicio', tab === 'inicio'); document.body.classList.remove('entrada');
-  if (tab === 'inicio') traerCambio();
+  if (tab === 'inicio') { traerCambio(); pintarAvisosMails(); }
   if (tab === 'dolar') traerHistoria();
   if (tab === 'agenda') traerAgenda();
   document.body.dataset.pantalla = tab;
@@ -1015,7 +1064,7 @@ $('#mas').onclick = () => NUEVO[tab]();
 $('#irinicio').onclick = () => { location.hash = 'inicio'; };
 $('#salir').onclick = () => pantallaClave();
 main.addEventListener('submit', e => { if (e.target.id === 'decir') { e.preventDefault(); enviar(e.target.mensaje.value).catch(fallo); } });
-main.addEventListener('click', e => { const ej = e.target.closest('[data-ejemplo]'); if (ej) return enviar(ej.dataset.ejemplo).catch(fallo); const es = e.target.closest('[data-escribir]'); if (es) { const i = main.querySelector('[name=mensaje]'); i.value = es.dataset.escribir; i.focus(); return; } if (e.target.closest('[data-nueva]')) { charla = []; return pintar().catch(fallo); } if (e.target.closest('#mic')) return microfono().catch(fallo); if (e.target.closest('#exportar')) return exportarResumen(); const ad = e.target.closest('#actualizar-dolar'); if (ad) { ad.disabled = true; ad.textContent = 'Actualizando…'; return traerHistoria(true); } const pg = e.target.closest('[data-pago]'); if (pg) return anotarPago(pg.dataset.pago); const cb = e.target.closest('[data-cat]'); if (cb) { catSel = cb.dataset.cat; location.hash = 'categoria'; return; } const f = e.target.closest('.fila'); if (f?.dataset.id) detalle(f.dataset.id); });
+main.addEventListener('click', e => { const av = e.target.closest('[data-avisos]'); if (av) return avisosMails(av.dataset.avisos, av); const ej = e.target.closest('[data-ejemplo]'); if (ej) return enviar(ej.dataset.ejemplo).catch(fallo); const es = e.target.closest('[data-escribir]'); if (es) { const i = main.querySelector('[name=mensaje]'); i.value = es.dataset.escribir; i.focus(); return; } if (e.target.closest('[data-nueva]')) { charla = []; return pintar().catch(fallo); } if (e.target.closest('#mic')) return microfono().catch(fallo); if (e.target.closest('#exportar')) return exportarResumen(); const ad = e.target.closest('#actualizar-dolar'); if (ad) { ad.disabled = true; ad.textContent = 'Actualizando…'; return traerHistoria(true); } const pg = e.target.closest('[data-pago]'); if (pg) return anotarPago(pg.dataset.pago); const cb = e.target.closest('[data-cat]'); if (cb) { catSel = cb.dataset.cat; location.hash = 'categoria'; return; } const f = e.target.closest('.fila'); if (f?.dataset.id) detalle(f.dataset.id); });
 main.addEventListener('change', e => { if (e.target.id === 'foto' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; gastoDesdeFoto(f); } });
 for (const tipo of ['pointerdown', 'pointermove']) main.addEventListener(tipo, e => { if (e.target.closest('#graf-dolar')) verDiaDolar(e); });
 main.addEventListener('input', e => { if (e.target.id === 'q') { consulta = e.target.value; $('#resultados').innerHTML = resultadosBusqueda(); } });
