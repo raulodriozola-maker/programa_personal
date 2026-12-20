@@ -57,7 +57,12 @@ function datosDePrueba() {
     recurrentes: [{ id: 'r1', categoria: 'internet', monto: 1200, moneda: 'UYU', propiedad: 'casa', dia: 1, ultimo: mesAnterior(h.slice(0, 7)) }],
     alimentos: [['milanesa de carne', '1 unidad (150 g)', 400], ['puré de papa', '1 porción (200 g)', 210], ['pan flauta', '1 flauta (250 g)', 690], ['café con leche', '1 taza (200 ml)', 100], ['manzana', '1 unidad', 80], ['asado de tira', '1 porción (250 g)', 750]].map(([nombre, porcion, kcal], i) => ({ id: 'k' + i, nombre, porcion, kcal })),
     comidas: [{ id: 'c1', fecha: h, momento: 'desayuno', comida: 'café con leche', cantidad: '1 taza', kcal: 100 }, { id: 'c2', fecha: h, momento: 'almuerzo', comida: 'milanesa de carne con puré', cantidad: '1 plato', kcal: 610 }, { id: 'c3', fecha: antes(1), momento: 'cena', comida: 'asado de tira', cantidad: '2 porciones', kcal: 1500 }, { id: 'c4', fecha: antes(1), momento: 'almuerzo', comida: 'tallarines con salsa', cantidad: '1 plato', kcal: 650, estimado: true }],
-    ajustes: [{ id: 'j1', clave: 'limite_kcal', valor: '2000' }],
+    ajustes: [{ id: 'j1', clave: 'limite_kcal', valor: '2000' },
+      { id: 'j2', clave: 'salud', valor: JSON.stringify({ nacimiento: '1962-05-14', altura: 176, sangre: 'O+', alergias: 'Penicilina', mutualista: 'Camedur', contacto: 'Ana – 099 123 456' }) },
+      { id: 'j3', clave: 'salud_controles', valor: JSON.stringify([{ id: 'k1', fecha: hoy(), peso: 82.5, alta: 132, baja: 84, pulso: 70 }, { id: 'k2', fecha: new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10), peso: 83.1 }]) },
+      { id: 'j4', clave: 'salud_estudios', valor: JSON.stringify([{ id: 'e1', nombre: 'Análisis de sangre', fecha: new Date(Date.now() - 20 * 864e5).toISOString().slice(0, 10), pidio: 'Dr. Pérez', resultado: 'Colesterol 210, glicemia normal' }]) },
+      { id: 'j5', clave: 'salud_medicamentos', valor: JSON.stringify([{ id: 'm1', nombre: 'Losartán', dosis: '50 mg', cuando: '1 en la mañana', para: 'presión', receta: new Date(Date.now() + 4 * 864e5).toISOString().slice(0, 10), estado: 'si' }]) },
+      { id: 'j6', clave: 'salud_citas', valor: JSON.stringify([{ id: 'c1', especialidad: 'Cardiología – Dr. Pérez', fecha: new Date(Date.now() + 864e5).toISOString().slice(0, 10), hora: '10:30', lugar: 'Camedur sede central', nota: 'llevar análisis' }]) }],
     facturas: [{ id: 'f1', empresa: 'UTE', propiedad: 'san_luis', monto: 1890, moneda: 'UYU', vence: antes(2), pagada: false }, { id: 'f2', empresa: 'Antel', propiedad: 'casa', monto: 1450, moneda: 'UYU', vence: antes(-9), pagada: false }, { id: 'f3', empresa: 'UTE', cuenta: '0000000000', estado: 'confirmar', monto: 990, moneda: 'UYU', vence: antes(-5), pagada: false }],
   };
   let n = 0;
@@ -75,9 +80,9 @@ function datosDePrueba() {
 const db = PRUEBA ? datosDePrueba() : remoto;
 
 // ---------- Pantallas ----------
-const PANTALLAS = { inicio: 'Asistente personal', gastos: 'Gastos', me_deben: 'Me deben', debo: 'Debo yo', facturas: 'Facturas', avisos: 'Avisos', repetidos: 'Se repiten cada mes', graficos: 'Gráficos', buscar: 'Buscar', categorias: 'Categorías', categoria: 'Categoría', dolar: 'Dólar', asistente: 'Asistente', agenda: 'Mi día', alimentacion: 'Alimentación', tabla_kcal: 'Tabla de calorías', ejercicios: 'Ejercicios', economia: 'Mi economía', ingresar: 'Ingresar gasto' };
+const PANTALLAS = { inicio: 'Asistente personal', gastos: 'Gastos', me_deben: 'Me deben', debo: 'Debo yo', facturas: 'Facturas', avisos: 'Avisos', repetidos: 'Se repiten cada mes', graficos: 'Gráficos', buscar: 'Buscar', categorias: 'Categorías', categoria: 'Categoría', dolar: 'Dólar', asistente: 'Asistente', agenda: 'Mi día', alimentacion: 'Alimentación', tabla_kcal: 'Tabla de calorías', ejercicios: 'Ejercicios', economia: 'Mi economía', ingresar: 'Ingresar gasto', salud: 'Salud', salud_controles: 'Peso y presión', salud_estudios: 'Estudios', salud_medicamentos: 'Medicamentos', salud_reservas: 'Reservas' };
 const SUBPANTALLAS = ['repetidos', 'graficos', 'categorias', 'categoria', 'buscar'];
-const ATRAS = tab => tab === 'categoria' ? 'categorias' : tab === 'tabla_kcal' ? 'alimentacion' : tab === 'agenda' ? 'asistente' : SUBPANTALLAS.includes(tab) ? 'gastos' : ['gastos', 'me_deben', 'debo', 'facturas', 'dolar', 'ingresar'].includes(tab) ? 'economia' : 'inicio'; // cuelgan de Gastos: el "volver" va a Gastos
+const ATRAS = tab => tab === 'categoria' ? 'categorias' : tab === 'tabla_kcal' ? 'alimentacion' : tab === 'agenda' ? 'asistente' : tab.startsWith('salud_') ? 'salud' : SUBPANTALLAS.includes(tab) ? 'gastos' : ['gastos', 'me_deben', 'debo', 'facturas', 'dolar', 'ingresar'].includes(tab) ? 'economia' : 'inicio'; // cuelgan de Gastos: el "volver" va a Gastos
 const deLaDireccion = () => { const h = location.hash.slice(1); return Object.hasOwn(PANTALLAS, h) && !(h === 'categoria' && !catSel) ? h : 'inicio'; };
 let catSel = null, tab = deLaDireccion(), mes = hoy().slice(0, 7), casa = '', D = {};
 const fila = (id, izq, sub, der, extra = '', clase = '') => `<button class="fila" data-id="${esc(id)}"><span>${esc(izq)}<span class="sub">${esc(sub)}</span></span><span class="${clase}">${esc(der)}<span class="sub">${esc(extra)}</span></span></button>`;
@@ -101,6 +106,7 @@ const ICONOS = {
   ok: svg('<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.5"/>'),
   campana: svg('<path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7"/><path d="M10 20a2 2 0 0 0 4 0"/>'),
   plato: svg('<circle cx="12" cy="13" r="6.500"/><circle cx="12" cy="13" r="3.500"/><path d="M3 4v5a1.500 1.500 0 0 0 1.500 1.500V20M4.500 4v4M21 4c-1.500 1-2 3-2 5h2v11"/>'),
+  corazon: svg('<path d="M12 20s-7-4.500-7-10a4 4 0 0 1 7-2.600A4 4 0 0 1 19 10c0 5.500-7 10-7 10z"/><path d="M8 12h2l1-2 2 4 1-2h2"/>'),
   recibo_mas: svg('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M12 8v6M9 11h6"/>'),
   pesa: svg('<path d="M6.500 6.500v11M17.500 6.500v11M3.500 9v6M20.500 9v6M6.500 12h11"/>'),
   duda: svg('<circle cx="12" cy="12" r="9"/><path d="M9.6 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1.1.8-1.1 1.5M12 17h.01"/>'),
@@ -255,6 +261,7 @@ const VISTAS = {
       `<a class="tarjeta ancha" href="#asistente" style="--t:var(--acento);--i:${i++}"><span class="icono">${ICONOS.charla}</span><span class="nombre">Asistente</span></a>` +
       `<a class="tarjeta ancha" href="#alimentacion" style="--t:var(--c-kcal);--i:${i++}"><span class="icono">${ICONOS.plato}</span><span class="nombre">Alimentación</span>${D.comidas ? estado(kcalDia(hoy()) > limiteKcal()) : ''}</a>` +
       `<a class="tarjeta ancha" href="#ejercicios" style="--t:var(--c-ej);--i:${i++}"><span class="icono">${ICONOS.pesa}</span><span class="nombre">Ejercicios</span></a>` +
+      `<a class="tarjeta ancha" href="#salud" style="--t:var(--c-salud);--i:${i++}"><span class="icono">${ICONOS.corazon}</span><span class="nombre">Salud</span></a>` +
       // Mi economía junta Gastos, Me deben, Debo yo, Facturas y Dólar: se pone en rojo si algo de adentro está pendiente
       `<a class="tarjeta ancha" href="#economia" style="--t:var(--c-gastos);--i:${i++}"><span class="icono">${ICONOS.billetera}</span><span class="nombre">Mi economía</span>${estado(vencida || abiertos('me_deben').length > 0 || abiertos('debo').length > 0)}</a>` +
       `<a class="tarjeta ancha" href="#avisos" style="--t:${atrasado ? 'var(--alerta)' : 'var(--ok)'};--i:${i++}"><span class="icono">${hayAvisos ? ICONOS.campana : ICONOS.ok}</span><span class="nombre">Avisos</span>${estado(atrasado)}</a>` +
@@ -295,6 +302,11 @@ const VISTAS = {
   alimentacion: () => vistaAlimentacion(),
   tabla_kcal: () => vistaTablaKcal(),
   ejercicios: () => vistaEjercicios(),
+  salud: () => vistaSalud(),
+  salud_controles: () => D.ajustes ? vistaControles() : faltaBase,
+  salud_estudios: () => D.ajustes ? vistaEstudios() : faltaBase,
+  salud_medicamentos: () => D.ajustes ? vistaMedicamentos() : faltaBase,
+  salud_reservas: () => D.ajustes ? vistaReservas() : faltaBase,
   me_deben: () => vistaPrestamos('me_deben'),
   debo: () => vistaPrestamos('debo'),
   facturas() {
@@ -856,32 +868,220 @@ function cambiarLimite() {
 
 // ---------- Ejercicios: se elige músculo, lugar y tiempo; el asistente arma la rutina y se van tildando los hechos. Queda guardada en el teléfono. ----------
 const MUSCULOS = [['piernas', 'Piernas'], ['glúteos', 'Glúteos'], ['espalda', 'Espalda'], ['pecho', 'Pecho'], ['hombros', 'Hombros'], ['brazos', 'Brazos'], ['abdomen', 'Abdomen'], ['cuerpo entero', 'Todo el cuerpo']];
-let rutinaPedida = false, rutinaError = '';
+let rutinaPedida = false, rutinaError = '', musculoVisto = null;
 const leerLocal = (k, def) => { try { return JSON.parse(localStorage.getItem(k)) ?? def; } catch { return def; } };
 let elegidoEj = leerLocal('ejercicio_elegido', { musculo: 'piernas', lugar: 'casa', minutos: 30 }), rutina = leerLocal('rutina', null);
 const RUTINA_PRUEBA = { titulo: 'Piernas en casa (inventada)', calentamiento: '5 minutos de marcha en el lugar y círculos de rodilla y tobillo.', consejo: 'Mantené la espalda derecha y pará si sentís dolor en las rodillas.',
   ejercicios: [{ nombre: 'Sentadilla', series: 3, reps: '15', descanso: 60, como: 'Pies al ancho de los hombros, bajá como si te sentaras en una silla, rodillas hacia afuera.' }, { nombre: 'Estocadas', series: 3, reps: '10 por pierna', descanso: 60, como: 'Paso largo adelante, bajá la rodilla de atrás casi hasta el piso y volvé.' }, { nombre: 'Puente de glúteos', series: 3, reps: '15', descanso: 45, como: 'Boca arriba, rodillas dobladas, subí la cadera apretando la cola.' }, { nombre: 'Subir a una silla', series: 3, reps: '10 por pierna', descanso: 60, como: 'Subí con una pierna a una silla firme y bajá despacio.' }, { nombre: 'Pantorrillas', series: 3, reps: '20', descanso: 30, como: 'Parado, subí en puntas de pie y bajá lento, apoyado en la pared.' }] };
 function vistaEjercicios() {
   const radios = (nombre, ops) => `<div class="seg filtro">${ops.map(([v, t]) => `<label><input type="radio" name="${nombre}" value="${v}"${String(elegidoEj[nombre]) === String(v) ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
-  const musculos = `<div class="musculos">${MUSCULOS.map(([v, t]) => `<label><input type="radio" name="musculo" value="${v}"${elegidoEj.musculo === v ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
+  // al entrar no hay ningún grupo marcado: los ejercicios aparecen recién al tocar uno
+  const musculos = `<div class="musculos">${MUSCULOS.map(([v, t]) => `<label><input type="radio" name="musculo" value="${v}"${musculoVisto === v ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
   const hechos = rutina ? rutina.ejercicios.filter(e => e.hecho).length : 0;
-  const tarjetaRutina = !rutina ? '' : `<h2>${esc(rutina.titulo)} · ${hechos} de ${rutina.ejercicios.length} hechos</h2>` +
+  const tarjetaRutina = !rutina ? '' : `<h2>${esc(rutina.titulo)} · ${hechos} de ${rutina.ejercicios.length} hechos</h2>` + (rutina.edad ? `<p class="sub nota">Armada para ${rutina.edad} años.</p>` : '') +
     (rutina.calentamiento ? `<p class="sub nota">🔥 Calentamiento: ${esc(rutina.calentamiento)}</p>` : '') +
     rutina.ejercicios.map((e, i) => `<label class="ejercicio${e.hecho ? ' hecho' : ''}"><input type="checkbox" data-ej="${i}"${e.hecho ? ' checked' : ''}><span><b>${esc(e.nombre)}</b><em>${e.series} × ${esc(e.reps)}${e.descanso ? ' · descanso ' + e.descanso + ' s' : ''}</em>${e.como ? `<small>${esc(e.como)}</small>` : ''}</span></label>`).join('') +
     (rutina.consejo ? `<p class="sub nota">💡 ${esc(rutina.consejo)}</p>` : '') + (hechos && hechos === rutina.ejercicios.length ? '<p class="ej-listo">🎉 ¡Rutina terminada!</p>' : '');
-  return '<h2>¿Qué querés entrenar?</h2>' + musculos +
-    '<h2>Dónde</h2>' + radios('lugar', [['casa', 'En casa'], ['gimnasio', 'Gimnasio']]) +
-    '<h2>Cuánto tiempo</h2>' + radios('minutos', [[20, '20 min'], [30, '30 min'], [45, '45 min']]) +
-    `<button class="armar" id="armar-rutina"${rutinaPedida ? ' disabled' : ''}>${rutinaPedida ? 'Armando tu rutina…' : rutina ? 'Armar otra rutina' : 'Armar rutina'}</button>` +
-    (rutinaError ? `<p class="alerta">${esc(rutinaError)}</p>` : '') + `<div id="rutina">${tarjetaRutina}</div>`;
+  const e = edadEj();
+  return (salud().nacimiento && e ? `<a class="edad-ej" href="#salud"><b>${e} años</b><span>· la rutina se arma para tu edad (sale de Salud)</span></a>`
+    : `<h2>Tu edad</h2><label class="edad-ej"><input type="number" id="edad-ej" min="14" max="100" step="1" inputmode="numeric" value="${e || ''}" placeholder="Ej.: 60" aria-label="Tu edad"><span>años · la rutina se arma para tu edad</span></label>`) +
+    '<h2>¿Qué querés entrenar?</h2>' + musculos +
+    (!musculoVisto ? '<p class="sub nota">Tocá un grupo y aparecen tus ejercicios.</p>' + (rutinaError ? `<p class="alerta">${esc(rutinaError)}</p>` : '') :
+      vistaBiblioteca() +
+      `<h2>O que el asistente te arme una de ${esc(nombreMusculo(musculoVisto).toLowerCase())}</h2>` + radios('lugar', [['casa', 'En casa'], ['bandas', 'Con bandas'], ['gimnasio', 'Gimnasio']]) +
+      radios('minutos', [[20, '20 min'], [30, '30 min'], [45, '45 min'], [60, '1 hora']]) +
+      `<button class="armar" id="armar-rutina"${rutinaPedida ? ' disabled' : ''}>${rutinaPedida ? 'Armando tu rutina…' : 'Armar rutina nueva'}</button>` +
+      (rutinaError ? `<p class="alerta">${esc(rutinaError)}</p>` : '') +
+      `<div id="rutina">${rutina && (rutina.musculo || musculoVisto) === musculoVisto ? tarjetaRutina : ''}</div>`);
+}
+// ---------- Biblioteca: mis ejercicios por grupo muscular (los de las rutinas quedan solos, y se cargan a mano). Va en ajustes. ----------
+const biblioteca = () => leerAjuste('ej_biblioteca', []) || [];
+const nombreMusculo = m => (MUSCULOS.find(x => x[0] === m) || [m, m])[1];
+function vistaBiblioteca() {
+  if (!D.ajustes) return '';
+  const m = elegidoEj.musculo, l = biblioteca().filter(x => x.musculo === m).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  return `<div class="biblio"><div class="biblio-tit"><b>📚 Mis ejercicios de ${esc(nombreMusculo(m).toLowerCase())}</b><span>${l.length}</span></div>` +
+    (l.length ? l.map(x => `<button class="fila" data-biblio="${esc(x.id)}"><span>${esc(x.nombre)}<span class="sub">${esc(x.peso || '')}</span></span><span>${esc([x.series ? x.series + ' ×' : '', x.reps].filter(Boolean).join(' '))}</span></button>`).join('')
+      : '<p class="sub">Todavía no tenés ejercicios guardados de este grupo. Agregá los tuyos, o armá una rutina y quedan acá.</p>') +
+    `<div class="atajos">${l.length ? `<button class="exportar" id="hacer-biblio">▶ Hacer estos (${l.length})</button>` : ''}<button class="exportar" id="nuevo-biblio">＋ Agregar ejercicio</button></div></div>`;
+}
+function formBiblio(x) {
+  dialogo(x ? 'Editar ejercicio' : 'Ejercicio nuevo', campo('nombre', 'Ejercicio', 'required maxlength="80" placeholder="Ej.: Press de banca"') + lista('musculo', 'Grupo muscular', MUSCULOS) +
+    '<div class="presion">' + campo('series', 'Series', 'type="number" min="1" max="10" step="1" inputmode="numeric"') + campo('reps', 'Repeticiones', 'maxlength="30" placeholder="Ej.: 12 o 30 s"') + '</div>' +
+    campo('peso', 'Peso / carga (opcional)', 'maxlength="30" placeholder="Ej.: 20 kg"') + campo('como', 'Cómo se hace (opcional)', 'maxlength="200"'),
+    [['Guardar', f => {
+      const nuevo = { id: x?.id || Date.now().toString(36), nombre: f.nombre.trim(), musculo: f.musculo };
+      for (const k of ['series', 'reps', 'peso', 'como']) { const v = String(f[k] || '').trim(); if (v) nuevo[k] = k === 'series' ? Number(v) : v; }
+      const resto = biblioteca().filter(y => y.id !== nuevo.id);
+      if (resto.some(y => y.musculo === nuevo.musculo && y.nombre.toLowerCase() === nuevo.nombre.toLowerCase())) throw new Error('Ya tenés ese ejercicio en ' + nombreMusculo(nuevo.musculo).toLowerCase() + '.');
+      return ponerAjuste('ej_biblioteca', [...resto, nuevo]);
+    }, 'si'], ...(x ? [['Borrar', async () => { if (!confirm(`¿Sacar «${x.nombre}» de la biblioteca?`)) return false; await ponerAjuste('ej_biblioteca', biblioteca().filter(y => y.id !== x.id)); }]] : [])]);
+  poner(x ? { ...x, peso: x.peso || '', como: x.como || '', reps: x.reps || '', series: x.series || '' } : { musculo: elegidoEj.musculo });
+}
+// Los ejercicios de una rutina que armó el asistente se suman solos a la biblioteca (sin repetir).
+async function guardarRutinaEnBiblioteca(r) {
+  if (!D.ajustes || !r?.ejercicios?.length) return;
+  const m = MUSCULOS.some(x => x[0] === r.musculo) ? r.musculo : elegidoEj.musculo, l = biblioteca();
+  const nuevos = r.ejercicios.filter(e => e.nombre && !l.some(y => y.musculo === m && y.nombre.toLowerCase() === e.nombre.toLowerCase()))
+    .map((e, i) => ({ id: Date.now().toString(36) + i, musculo: m, nombre: e.nombre, series: e.series || undefined, reps: e.reps || undefined, como: e.como || undefined }));
+  if (nuevos.length) { await ponerAjuste('ej_biblioteca', [...l, ...nuevos]); await pintar(); }
+}
+// "Hacer estos": arma la rutina del día con los ejercicios guardados, para ir tildándolos.
+function hacerBiblioteca() {
+  const m = elegidoEj.musculo, l = biblioteca().filter(x => x.musculo === m);
+  if (!l.length) return;
+  rutina = { titulo: 'Mis ejercicios de ' + nombreMusculo(m).toLowerCase(), musculo: m, ejercicios: l.map(x => ({ nombre: x.nombre + (x.peso ? ' (' + x.peso + ')' : ''), series: x.series || 3, reps: x.reps || '12', como: x.como || '' })) };
+  localStorage.setItem('rutina', JSON.stringify(rutina)); pintarEjercicios();
+  document.getElementById('rutina')?.scrollIntoView({ behavior: 'smooth' });
 }
 const pintarEjercicios = () => { if (tab === 'ejercicios') main.innerHTML = (PRUEBA ? '<div class="prueba">MODO DE PRUEBA: datos inventados, no se guardan.</div>' : '') + vistaEjercicios(); };
+// ---------- Salud: mis datos (fijos) y los controles de peso y presión. Todo va en la tabla ajustes, en la nube y privado. ----------
+const leerAjuste = (clave, def) => { try { return JSON.parse((D.ajustes || []).find(x => x.clave === clave)?.valor) ?? def; } catch { return def; } };
+async function ponerAjuste(clave, valor) {
+  if (!D.ajustes) throw new Error('Falta la tabla de ajustes en Supabase.');
+  const texto = JSON.stringify(valor), ya = D.ajustes.find(x => x.clave === clave);
+  return ya ? db.upd('ajustes', ya.id, { valor: texto }) : db.ins('ajustes', { clave, valor: texto });
+}
+const salud = () => leerAjuste('salud', {}) || {};
+const controles = () => (leerAjuste('salud_controles', []) || []).slice().sort((a, b) => b.fecha.localeCompare(a.fecha) || String(b.id).localeCompare(String(a.id)));
+const DATOS_SALUD = [
+  ['nacimiento', 'Fecha de nacimiento', 'type="date"'], ['altura', 'Altura (cm)', 'type="number" min="100" max="230" step="1" inputmode="numeric"'],
+  ['sangre', 'Grupo sanguíneo', ''], ['alergias', 'Alergias', ''], ['condiciones', 'Enfermedades o condiciones', ''],
+  ['mutualista', 'Mutualista / emergencia móvil', ''], ['medico', 'Médico de cabecera', ''], ['contacto', 'Contacto de emergencia (nombre y teléfono)', ''], ['notas', 'Otras notas', ''],
+];
+const GRUPOS = ['', 'O+', 'O−', 'A+', 'A−', 'B+', 'B−', 'AB+', 'AB−'];
+function vistaSalud() {
+  if (!D.ajustes) return faltaBase;
+  const s = salud(), c = controles(), edad = edadEj();
+  const pesoUlt = c.find(x => x.peso), presUlt = c.find(x => x.alta);
+  const imc = pesoUlt && s.altura ? pesoUlt.peso / ((s.altura / 100) ** 2) : null;
+  const imcTexto = imc ? (imc < 18.5 ? 'bajo' : imc < 25 ? 'normal' : imc < 30 ? 'sobrepeso' : 'obesidad') : '';
+  const dato = (t, v) => v ? `<p><span>${t}</span><b>${esc(v)}</b></p>` : '';
+  const resumen = `<div class="resumen salud-resumen">` +
+    dato('Edad', edad ? edad + ' años' : '') + dato('Altura', s.altura ? s.altura + ' cm' : '') + dato('Peso', pesoUlt ? String(pesoUlt.peso).replace('.', ',') + ' kg · ' + dia(pesoUlt.fecha) : '') +
+    dato('IMC', imc ? imc.toFixed(1).replace('.', ',') + ' · ' + imcTexto : '') + dato('Presión', presUlt ? presUlt.alta + '/' + presUlt.baja + (presUlt.pulso ? ' · pulso ' + presUlt.pulso : '') + ' · ' + dia(presUlt.fecha) : '') +
+    dato('Grupo sanguíneo', s.sangre) + dato('Alergias', s.alergias) + dato('Enfermedades', s.condiciones) +
+    dato('Mutualista', s.mutualista) + dato('Médico', s.medico) + dato('Emergencia', s.contacto) + dato('Notas', s.notas) + '</div>';
+  const vacio = !Object.values(s).some(Boolean) && !c.length;
+  const est = itemsSalud('estudios'), meds = itemsSalud('medicamentos').filter(m => m.estado !== 'no'), prox = itemsSalud('citas').filter(x => x.fecha >= hoy()).reverse();
+  const tira = (id, color, icono, titulo, sub, alerta) => `<a class="forma-gasto" href="#${id}" style="--t:var(${color})"><span>${icono}</span><b>${titulo}</b><small${alerta ? ' class="aviso-tira"' : ''}>${esc(sub)}</small></a>`;
+  return (vacio ? '<p class="vacio">Todavía no cargaste tus datos. Tocá «Mis datos» para empezar.</p>' : resumen) +
+    `<button class="forma-gasto" id="salud-datos" style="--t:var(--c-salud)"><span>📝</span><b>Mis datos</b><small>Nacimiento, altura, alergias, mutualista…</small></button>` +
+    tira('salud_controles', '--c-me', '🩺', 'Peso y presión', presUlt || pesoUlt ? 'Último: ' + dia((presUlt && pesoUlt ? (presUlt.fecha > pesoUlt.fecha ? presUlt : pesoUlt) : presUlt || pesoUlt).fecha) : 'Anotá cada control con la fecha') +
+    tira('salud_estudios', '--c-fact', '🧪', 'Estudios', est.length ? `${est.length} cargado${est.length > 1 ? 's' : ''} · último ${dia(est[0].fecha)}` : 'Análisis, placas, ecografías y sus resultados') +
+    tira('salud_medicamentos', '--c-ej', '💊', 'Medicamentos', meds.length ? meds.map(m => m.nombre).join(', ') : 'Lo que tomás, la dosis y cuándo') +
+    `<button class="forma-gasto" id="cita-nueva" style="--t:var(--c-ing)"><span>➕</span><b>Cita nueva</b><small>Anotá un turno que sacaste (en Camedur, por teléfono…)</small></button>` +
+    tira('salud_reservas', '--c-kcal', '📅', 'Reservas', prox.length ? `Próxima: ${dia(prox[0].fecha)}${prox[0].hora ? ' ' + prox[0].hora : ''} · ${prox[0].especialidad}` : 'No tenés turnos reservados', prox.length && prox[0].fecha <= sumarDias(hoy(), 1));
+}
+// Listas de Salud (como en la app de Camedur): estudios, medicamentos y citas. Cada una va guardada en ajustes.
+const LISTAS_SALUD = {
+  estudios: { clave: 'salud_estudios', titulo: 'estudio', campos: [
+    ['nombre', 'Estudio', 'required placeholder="Ej.: análisis de sangre, ecografía…"'], ['fecha', 'Fecha', 'type="date" required'],
+    ['pidio', 'Lo pidió (médico)', ''], ['lugar', 'Dónde se hizo', ''], ['resultado', 'Resultado', 'placeholder="Ej.: colesterol 210, todo normal…"']] },
+  medicamentos: { clave: 'salud_medicamentos', titulo: 'medicamento', campos: [
+    ['nombre', 'Medicamento', 'required placeholder="Ej.: Losartán"'], ['dosis', 'Dosis', 'placeholder="Ej.: 50 mg"'], ['cuando', 'Cuándo lo tomo', 'placeholder="Ej.: 1 en la mañana"'],
+    ['para', 'Para qué', ''], ['receta', 'Receta hasta', 'type="date"'], ['estado', 'Lo tomo', [['si', 'Sí, ahora'], ['no', 'Ya no']]]] },
+  citas: { clave: 'salud_citas', titulo: 'cita', campos: [
+    ['especialidad', 'Especialidad o médico', 'required placeholder="Ej.: Cardiología – Dr. Pérez"'], ['fecha', 'Día', 'type="date" required'], ['hora', 'Hora', 'type="time"'],
+    ['lugar', 'Lugar', 'placeholder="Ej.: Camedur sede central"'], ['nota', 'Nota', 'placeholder="Ej.: ir en ayunas, llevar estudios"']] },
+};
+const sumarDias = (f, n) => new Date(Date.parse(f) + n * 864e5).toISOString().slice(0, 10);
+const itemsSalud = q => (leerAjuste(LISTAS_SALUD[q].clave, []) || []).slice().sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')) || String(b.id).localeCompare(String(a.id)));
+function formSalud(q, x) {
+  const L = LISTAS_SALUD[q];
+  const cuerpo = L.campos.map(([k, t, a]) => Array.isArray(a) ? lista(k, t, a) : campo(k, t, a + ' maxlength="200"')).join('');
+  const acciones = [['Guardar', f => {
+    const todos = leerAjuste(L.clave, []) || [], nuevo = { id: x?.id || Date.now().toString(36) };
+    for (const [k] of L.campos) { const v = String(f[k] || '').trim(); if (v) nuevo[k] = v; }
+    return ponerAjuste(L.clave, [...todos.filter(y => y.id !== nuevo.id), nuevo].slice(-500));
+  }, 'si']];
+  if (x) acciones.push(['Borrar', async () => {
+    if (!confirm(`¿Borrar ${L.titulo === 'cita' ? 'esta cita' : 'este ' + L.titulo}?`)) return false;
+    await ponerAjuste(L.clave, (leerAjuste(L.clave, []) || []).filter(y => y.id !== x.id));
+  }]);
+  dialogo((x ? 'Editar ' : q === 'citas' ? 'Cita nueva' : 'Nuevo ') + (q === 'citas' && !x ? '' : L.titulo), cuerpo, acciones);
+  poner(x ? Object.fromEntries(L.campos.map(([k]) => [k, x[k] ?? ''])) : { estado: 'si' });
+}
+const filaSalud = (q, x, izq, sub, der, extra = '', clase = '') => `<button class="fila" data-salud="${q}" data-id-salud="${esc(x.id)}"><span>${esc(izq)}<span class="sub">${esc(sub)}</span></span><span class="${clase}">${esc(der)}<span class="sub">${esc(extra)}</span></span></button>`;
+function vistaEstudios() {
+  const l = itemsSalud('estudios');
+  return '<p class="sub nota">Tocá + para cargar un estudio. Tocá uno para ver el resultado o corregirlo.</p>' +
+    (l.length ? l.map(x => filaSalud('estudios', x, x.nombre, [x.resultado, x.pidio, x.lugar].filter(Boolean).join(' · '), dia(x.fecha), hace(x.fecha))).join('') : '<p class="vacio">Todavía no hay estudios.</p>');
+}
+function vistaMedicamentos() {
+  const l = itemsSalud('medicamentos'), ahora = l.filter(m => m.estado !== 'no'), antes = l.filter(m => m.estado === 'no');
+  const f = m => filaSalud('medicamentos', m, m.nombre + (m.dosis ? ' ' + m.dosis : ''), [m.cuando, m.para].filter(Boolean).join(' · '),
+    m.receta ? (m.receta < hoy() ? 'Receta vencida' : 'Receta hasta') : '', m.receta ? dia(m.receta) : '', m.receta && m.receta < sumarDias(hoy(), 7) && m.estado !== 'no' ? 'alerta' : '');
+  return (ahora.length ? '<h2>Los que tomo</h2>' + ahora.map(f).join('') : '<p class="vacio">No hay medicamentos cargados. Tocá + para agregar uno.</p>') +
+    (antes.length ? '<h2>Ya no los tomo</h2>' + antes.map(f).join('') : '');
+}
+function vistaReservas() {
+  const l = itemsSalud('citas'), prox = l.filter(x => x.fecha >= hoy()).reverse(), pas = l.filter(x => x.fecha < hoy());
+  const f = x => filaSalud('citas', x, x.especialidad, [x.lugar, x.nota].filter(Boolean).join(' · '), dia(x.fecha), x.hora || '', x.fecha <= sumarDias(hoy(), 1) && x.fecha >= hoy() ? 'alerta' : '');
+  return (prox.length ? '<h2>Próximas</h2>' + prox.map(f).join('') : '<p class="vacio">No tenés turnos reservados. Tocá + para anotar uno.</p>') +
+    (pas.length ? '<h2>Anteriores</h2>' + pas.slice(0, 40).map(f).join('') : '');
+}
+function vistaControles() {
+  const c = controles();
+  return '<p class="sub nota">Tocá + para anotar el peso o la presión de hoy.</p>' +
+    (c.length ? c.slice(0, 100).map(x => `<div class="fila-comida"><div class="fila"><span>${dia(x.fecha)}<span class="sub">${esc(x.nota || '')}</span></span><span>${[x.peso ? String(x.peso).replace('.', ',') + ' kg' : '', x.alta ? x.alta + '/' + x.baja : ''].filter(Boolean).join(' · ')}<span class="sub">${x.pulso ? 'pulso ' + x.pulso : ''}</span></span></div>` +
+      `<button class="borrar-comida" data-borrar-control="${esc(x.id)}" aria-label="Borrar control del ${dia(x.fecha)}">✕</button></div>`).join('') : '<p class="vacio">Todavía no anotaste ningún control.</p>');
+}
+function editarSalud() {
+  const s = salud();
+  dialogo('Mis datos de salud', DATOS_SALUD.map(([k, t, a]) => k === 'sangre' ? lista('sangre', t, GRUPOS.map(g => [g, g || '—'])) : campo(k, t, a + ' maxlength="200"')).join('') + '<p class="sub">Quedan guardados solo para vos. Completá lo que quieras.</p>',
+    [['Guardar', f => {
+      const nuevo = {};
+      for (const [k] of DATOS_SALUD) { const v = String(f[k] || '').trim(); if (v) nuevo[k] = k === 'altura' ? Number(v) : v; }
+      if (nuevo.nacimiento && nuevo.nacimiento > hoy()) throw new Error('La fecha de nacimiento no puede ser futura.');
+      return ponerAjuste('salud', nuevo);
+    }, 'si']]);
+  poner(Object.fromEntries(DATOS_SALUD.map(([k]) => [k, s[k] ?? ''])));
+}
+function anotarControl() {
+  dialogo('Anotar peso o presión', campo('peso', 'Peso (kg)', 'type="number" min="20" max="300" step="0.1" inputmode="decimal"') +
+    '<div class="presion">' + campo('alta', 'Presión alta', 'type="number" min="60" max="260" step="1" inputmode="numeric" placeholder="Ej.: 130"') + campo('baja', 'Presión baja', 'type="number" min="30" max="160" step="1" inputmode="numeric" placeholder="Ej.: 80"') + '</div>' +
+    campo('pulso', 'Pulso (opcional)', 'type="number" min="30" max="220" step="1" inputmode="numeric"') + campo('nota', 'Nota (opcional)', 'maxlength="80" placeholder="Ej.: en ayunas"') + campo('fecha', 'Día', `type="date" value="${hoy()}" max="${hoy()}" required`) +
+    '<p class="sub">Presión en milímetros, como la da el aparato: 130 y 80 (no 13 y 8).</p>',
+    [['Guardar', f => {
+      const x = { id: Date.now().toString(36), fecha: f.fecha };
+      if (f.peso) x.peso = Math.round(Number(f.peso) * 10) / 10;
+      if (f.alta || f.baja) { if (!f.alta || !f.baja) throw new Error('Poné la presión alta y la baja.'); x.alta = Math.round(Number(f.alta)); x.baja = Math.round(Number(f.baja)); if (x.baja >= x.alta) throw new Error('La baja tiene que ser menor que la alta.'); }
+      if (f.pulso) x.pulso = Math.round(Number(f.pulso));
+      if (!x.peso && !x.alta && !x.pulso) throw new Error('Poné el peso, la presión o el pulso.');
+      if (f.nota?.trim()) x.nota = f.nota.trim();
+      return ponerAjuste('salud_controles', [...(leerAjuste('salud_controles', []) || []), x].slice(-500));
+    }, 'si']]);
+}
+async function borrarControl(id) {
+  const l = leerAjuste('salud_controles', []) || [], x = l.find(c => c.id === id);
+  if (!x || !confirm(`¿Borrar el control del ${dia(x.fecha)}?`)) return;
+  await ponerAjuste('salud_controles', l.filter(c => c.id !== id));
+  const y = window.scrollY; await pintar(); window.scrollTo(0, y);
+}
+
+// La edad sale de la fecha de nacimiento cargada en Salud; si no está, de la que se puso a mano en Ejercicios.
+const edadEj = () => {
+  const n = salud().nacimiento;
+  if (n) { const h = hoy(); let e = Number(h.slice(0, 4)) - Number(n.slice(0, 4)); if (h.slice(5) < n.slice(5)) e--; if (e >= 14 && e <= 110) return e; }
+  const v = Number((D.ajustes || []).find(x => x.clave === 'edad')?.valor || localStorage.getItem('edad')); return v >= 14 && v <= 100 ? Math.round(v) : null;
+};
+async function guardarEdad(v) {
+  const n = Math.round(Number(v));
+  if (!(n >= 14 && n <= 100)) { rutinaError = 'Poné tu edad en años (entre 14 y 100).'; return pintarEjercicios(); }
+  localStorage.setItem('edad', n); rutinaError = '';
+  if (D.ajustes) { const ya = D.ajustes.find(x => x.clave === 'edad'); ya ? await db.upd('ajustes', ya.id, { valor: String(n) }) : await db.ins('ajustes', { clave: 'edad', valor: String(n) }); }
+  await pintar();
+}
 async function pedirRutina() {
   if (rutinaPedida) return;
+  const edad = edadEj();
+  if (!edad) { rutinaError = 'Primero poné tu edad, así la rutina es para vos.'; pintarEjercicios(); return $('#edad-ej')?.focus(); }
   rutinaPedida = true; rutinaError = ''; pintarEjercicios();
   try {
-    const r = PRUEBA ? await new Promise(ok => setTimeout(() => ok(structuredClone(RUTINA_PRUEBA)), 800)) : await pedirAsistente(elegidoEj, 'rutina');
+    const r = PRUEBA ? await new Promise(ok => setTimeout(() => ok({ ...structuredClone(RUTINA_PRUEBA), edad }), 800)) : await pedirAsistente({ ...elegidoEj, edad }, 'rutina');
     rutina = r; localStorage.setItem('rutina', JSON.stringify(rutina));
+    guardarRutinaEnBiblioteca({ ...r, musculo: r.musculo || elegidoEj.musculo }).catch(() => { /* si falla, la rutina igual queda */ });
   } catch (x) { rutinaError = x.message || 'No pude armar la rutina. Probá de nuevo.'; }
   rutinaPedida = false; pintarEjercicios();
   if (rutina && !rutinaError) $('#rutina')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -974,8 +1174,10 @@ async function pintar() {
   $('#titulo').textContent = tab === 'categoria' ? catSel.split('|')[0] : PANTALLAS[tab];
   $('#volver').hidden = tab === 'inicio';
   $('#irinicio').hidden = tab === 'inicio'; // en Asistente va más arriba, para no tapar el cuadro de escribir (estilo.css)
+  // Dentro del Asistente (Mi día, o una charla abierta como la de los mails) el botón vuelve al Asistente, no afuera del todo.
+  $('#irinicio').textContent = quedaEnAsistente() ? '‹ Asistente' : '⌂ Inicio';
   $('#volver').textContent = '‹ ' + (ATRAS(tab) === 'inicio' ? 'Inicio' : PANTALLAS[ATRAS(tab)]);
-  $('#mas').hidden = tab === 'inicio' || tab === 'economia' || tab === 'ingresar' || tab === 'avisos' || tab === 'ejercicios' || tab === 'dolar' || tab === 'asistente' || ['graficos', 'categorias', 'categoria', 'buscar'].includes(tab) || (['alimentacion', 'tabla_kcal'].includes(tab) && !D.comidas);
+  $('#mas').hidden = tab === 'inicio' || tab === 'salud' || tab === 'economia' || tab === 'ingresar' || tab === 'avisos' || tab === 'ejercicios' || tab === 'dolar' || tab === 'asistente' || ['graficos', 'categorias', 'categoria', 'buscar'].includes(tab) || (['alimentacion', 'tabla_kcal'].includes(tab) && !D.comidas);
   $('#salir').hidden = PRUEBA;
 }
 
@@ -1092,6 +1294,10 @@ const NUEVO = {
   repetidos: () => formRepetido(null),
   alimentacion: () => nuevaComida(),
   tabla_kcal: () => formAlimento(null),
+  salud_controles: () => anotarControl(),
+  salud_estudios: () => formSalud('estudios'),
+  salud_medicamentos: () => formSalud('medicamentos'),
+  salud_reservas: () => formSalud('citas'),
   facturas: () => dialogo('Nueva factura', desplegable('empresa', 'Empresa', D.facturas.map(f => f.empresa), EMPRESAS) + CASAS + MONTO + MONEDA + campo('vence', 'Vence', 'type="date"'),
     [['Guardar', f => db.ins('facturas', { empresa: elegido(f, 'empresa'), propiedad: f.propiedad || null, monto: f.monto, moneda: f.moneda, vence: f.vence || null }), 'si']]),};
 
@@ -1308,20 +1514,26 @@ dlg.addEventListener('change', e => {
   if (!c.hidden) c.querySelector('input').focus();
 });
 // La pantalla va en la dirección, así el gesto o botón de "atrás" también vuelve.
-window.addEventListener('hashchange', () => { if (grabador) grabador.stop(); if (grabadorAca) grabadorAca.stop(); if (window.speechSynthesis) speechSynthesis.cancel(); if (!PRUEBA && !ses) return; verPersona = null; avisoDolar = ''; tab = deLaDireccion(); dlg.close(); window.scrollTo(0, 0); pintar().catch(fallo); });
+window.addEventListener('hashchange', () => { if (location.hash === '#ejercicios') musculoVisto = null; if (grabador) grabador.stop(); if (grabadorAca) grabadorAca.stop(); if (window.speechSynthesis) speechSynthesis.cancel(); if (!PRUEBA && !ses) return; verPersona = null; avisoDolar = ''; tab = deLaDireccion(); dlg.close(); window.scrollTo(0, 0); pintar().catch(fallo); });
 $('#volver').onclick = () => { location.hash = ATRAS(tab); };
 $('#mas').onclick = () => NUEVO[tab]();
-$('#irinicio').onclick = () => { location.hash = 'inicio'; };
+const quedaEnAsistente = () => tab === 'agenda' || (tab === 'asistente' && charla.length > 0);
+$('#irinicio').onclick = () => {
+  if (tab === 'agenda') { location.hash = 'asistente'; return; }
+  if (tab === 'asistente' && charla.length) { if (grabador) grabador.stop(); if (window.speechSynthesis) speechSynthesis.cancel(); charla = []; window.scrollTo(0, 0); return pintar().catch(fallo); }
+  location.hash = 'inicio';
+};
 $('#salir').onclick = () => pantallaClave();
 main.addEventListener('submit', e => { if (e.target.dataset.hablar) { e.preventDefault(); return anotarHablado(e.target.dataset.hablar, e.target.dicho.value); } if (e.target.id === 'decir') { e.preventDefault(); enviar(e.target.mensaje.value).catch(fallo); } });
-main.addEventListener('click', e => { const av = e.target.closest('[data-avisos]'); if (av) return avisosMails(av.dataset.avisos, av); const ej = e.target.closest('[data-ejemplo]'); if (ej) return enviar(ej.dataset.ejemplo).catch(fallo); const es = e.target.closest('[data-escribir]'); if (es) { const i = main.querySelector('[name=mensaje]'); i.value = es.dataset.escribir; i.focus(); return; } if (e.target.closest('[data-nueva]')) { charla = []; return pintar().catch(fallo); } if (e.target.closest('#mic')) return microfono().catch(fallo); if (e.target.closest('#exportar')) return exportarResumen(); const ad = e.target.closest('#actualizar-dolar'); if (ad) { ad.disabled = true; ad.textContent = 'Actualizando…'; return traerHistoria(true); } const cm = e.target.closest('[data-comida]'); if (cm) return editarComida(D.comidas.find(c => c.id === cm.dataset.comida)); const al = e.target.closest('[data-alimento]'); if (al) return formAlimento(D.alimentos.find(a => a.id === al.dataset.alimento)); const dk = e.target.closest('[data-dia-kcal]'); if (dk) { diaKcal = dk.dataset.diaKcal; window.scrollTo(0, 0); return pintar().catch(fallo); } if (e.target.closest('#limite')) return cambiarLimite(); if (e.target.closest('#armar-rutina')) return pedirRutina(); if (e.target.closest('#gasto-mano')) return nuevoGasto(); const mc = e.target.closest('[data-mic]'); if (mc) return microfonoAca(mc.dataset.mic); const bc = e.target.closest('[data-borrar-comida]'); if (bc) return borrarComida(bc.dataset.borrarComida).catch(fallo); const pg = e.target.closest('[data-pago]'); if (pg) return anotarPago(pg.dataset.pago); const cb = e.target.closest('[data-cat]'); if (cb) { catSel = cb.dataset.cat; location.hash = 'categoria'; return; } const f = e.target.closest('.fila'); if (f?.dataset.id) detalle(f.dataset.id); });
+main.addEventListener('click', e => { const mu = e.target.closest('.musculos label'); if (mu && mu.querySelector('input').value === musculoVisto) { e.preventDefault(); musculoVisto = null; rutinaError = ''; return pintarEjercicios(); }const av = e.target.closest('[data-avisos]'); if (av) return avisosMails(av.dataset.avisos, av); const ej = e.target.closest('[data-ejemplo]'); if (ej) return enviar(ej.dataset.ejemplo).catch(fallo); const es = e.target.closest('[data-escribir]'); if (es) { const i = main.querySelector('[name=mensaje]'); i.value = es.dataset.escribir; i.focus(); return; } if (e.target.closest('[data-nueva]')) { charla = []; return pintar().catch(fallo); } if (e.target.closest('#mic')) return microfono().catch(fallo); if (e.target.closest('#exportar')) return exportarResumen(); const ad = e.target.closest('#actualizar-dolar'); if (ad) { ad.disabled = true; ad.textContent = 'Actualizando…'; return traerHistoria(true); } const cm = e.target.closest('[data-comida]'); if (cm) return editarComida(D.comidas.find(c => c.id === cm.dataset.comida)); const al = e.target.closest('[data-alimento]'); if (al) return formAlimento(D.alimentos.find(a => a.id === al.dataset.alimento)); const dk = e.target.closest('[data-dia-kcal]'); if (dk) { diaKcal = dk.dataset.diaKcal; window.scrollTo(0, 0); return pintar().catch(fallo); } if (e.target.closest('#limite')) return cambiarLimite(); if (e.target.closest('#armar-rutina')) return pedirRutina(); if (e.target.closest('#gasto-mano')) return nuevoGasto(); const mc = e.target.closest('[data-mic]'); if (mc) return microfonoAca(mc.dataset.mic); if (e.target.closest('#nuevo-biblio')) return formBiblio(); if (e.target.closest('#hacer-biblio')) return hacerBiblioteca(); const bb = e.target.closest('[data-biblio]'); if (bb) return formBiblio(biblioteca().find(x => x.id === bb.dataset.biblio)); if (e.target.closest('#salud-datos')) return editarSalud(); if (e.target.closest('#cita-nueva')) return formSalud('citas'); const fs = e.target.closest('[data-salud]'); if (fs) return formSalud(fs.dataset.salud, itemsSalud(fs.dataset.salud).find(x => x.id === fs.dataset.idSalud)); const bk = e.target.closest('[data-borrar-control]'); if (bk) return borrarControl(bk.dataset.borrarControl).catch(fallo); const bc = e.target.closest('[data-borrar-comida]'); if (bc) return borrarComida(bc.dataset.borrarComida).catch(fallo); const pg = e.target.closest('[data-pago]'); if (pg) return anotarPago(pg.dataset.pago); const cb = e.target.closest('[data-cat]'); if (cb) { catSel = cb.dataset.cat; location.hash = 'categoria'; return; } const f = e.target.closest('.fila'); if (f?.dataset.id) detalle(f.dataset.id); });
 main.addEventListener('change', e => { if (e.target.id === 'foto' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; gastoDesdeFoto(f); } if (e.target.id === 'foto-comida' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; comidaDesdeFoto(f); } });
 for (const tipo of ['pointerdown', 'pointermove']) main.addEventListener(tipo, e => { if (e.target.closest('#graf-dolar')) verDiaDolar(e); });
 main.addEventListener('input', e => { if (e.target.id === 'q') { consulta = e.target.value; $('#resultados').innerHTML = resultadosBusqueda(); } if (e.target.id === 'qk') { consultaKcal = e.target.value; $('#res-kcal').innerHTML = resultadosKcal(); } });
 main.addEventListener('change', e => {
   if (e.target.dataset.cita) return marcarCita(agendaDatos.eventos[e.target.dataset.cita], e.target.checked);
   if (e.target.dataset.ej) { rutina.ejercicios[e.target.dataset.ej].hecho = e.target.checked; localStorage.setItem('rutina', JSON.stringify(rutina)); const y = window.scrollY; pintarEjercicios(); window.scrollTo(0, y); return; }
-  if (tab === 'ejercicios' && ['musculo', 'lugar', 'minutos'].includes(e.target.name)) { elegidoEj[e.target.name] = e.target.name === 'minutos' ? Number(e.target.value) : e.target.value; localStorage.setItem('ejercicio_elegido', JSON.stringify(elegidoEj)); return; }
+  if (tab === 'ejercicios' && ['musculo', 'lugar', 'minutos'].includes(e.target.name)) { elegidoEj[e.target.name] = e.target.name === 'minutos' ? Number(e.target.value) : e.target.value; localStorage.setItem('ejercicio_elegido', JSON.stringify(elegidoEj)); if (e.target.name === 'musculo') { musculoVisto = e.target.value; rutinaError = ''; pintarEjercicios(); } return; }
+  if (e.target.id === 'edad-ej') return guardarEdad(e.target.value).catch(fallo);
   if (e.target.id === 'dia-kcal' && e.target.value) { diaKcal = e.target.value; pintar().catch(fallo); }
   if (e.target.id === 'mes' && e.target.value) { mes = e.target.value; pintar().catch(fallo); }
   if (e.target.name === 'casa') { casa = e.target.value; pintar().catch(fallo); }

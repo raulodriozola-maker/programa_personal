@@ -4,8 +4,8 @@
 html[data-modo="claro"] { color-scheme: light; --sombra: 0 1px 2px #1018280d, 0 6px 20px #10182810; }
 html[data-modo="oscuro"] { color-scheme: dark; --sombra: 0 1px 0 #ffffff08 inset, 0 8px 24px #00000066; }
 
-html[data-tema="indigo"][data-modo="claro"] { --fondo: #f4f5fb; --caja: #ffffff; --texto: #151833; --suave: #5a5f82; --linea: #e1e3f2; --color: #1e1b4b; --acento: #4338ca; --sobre: #ffffff; --alerta: #be123c; --ok: #047857; --c-gastos: #0369a1; --c-me: #0f766e; --c-debo: #c2410c; --c-fact: #a21caf; --c-duda: #e11d48; --c-kcal: #15803d; --c-ej: #7c3aed; --c-ing: #0e7490; --c-dolar: #b45309; }
-html[data-tema="indigo"][data-modo="oscuro"] { --fondo: #0b0c1a; --caja: #14162b; --texto: #eceefe; --suave: #9ca0c8; --linea: #25284a; --color: #14123a; --acento: #818cf8; --sobre: #0b0c2e; --alerta: #fb7185; --ok: #34d399; --c-gastos: #38bdf8; --c-me: #2dd4bf; --c-debo: #fb923c; --c-fact: #e879f9; --c-duda: #fb7185; --c-kcal: #4ade80; --c-ej: #a78bfa; --c-ing: #22d3ee; --c-dolar: #fbbf24; }
+html[data-tema="indigo"][data-modo="claro"] { --fondo: #f4f5fb; --caja: #ffffff; --texto: #151833; --suave: #5a5f82; --linea: #e1e3f2; --color: #1e1b4b; --acento: #4338ca; --sobre: #ffffff; --alerta: #be123c; --ok: #047857; --c-gastos: #0369a1; --c-me: #0f766e; --c-debo: #c2410c; --c-fact: #a21caf; --c-duda: #e11d48; --c-kcal: #15803d; --c-ej: #7c3aed; --c-ing: #0e7490; --c-dolar: #b45309; --c-salud: #db2777; }
+html[data-tema="indigo"][data-modo="oscuro"] { --fondo: #0b0c1a; --caja: #14162b; --texto: #eceefe; --suave: #9ca0c8; --linea: #25284a; --color: #14123a; --acento: #818cf8; --sobre: #0b0c2e; --alerta: #fb7185; --ok: #34d399; --c-gastos: #38bdf8; --c-me: #2dd4bf; --c-debo: #fb923c; --c-fact: #e879f9; --c-duda: #fb7185; --c-kcal: #4ade80; --c-ej: #a78bfa; --c-ing: #22d3ee; --c-dolar: #fbbf24; --c-salud: #f472b6; }
 
 body[data-pantalla="gastos"] { --sec: var(--c-gastos); }
 body[data-pantalla="me_deben"] { --sec: var(--c-me); }
@@ -309,3 +309,19 @@ body[data-pantalla="ejercicios"] .filtro input:checked + span { background: var(
 .recien small { color: var(--suave); font-size: 13px; }
 .recien p { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0 0; padding: 8px 10px; background: var(--caja); border: 1px solid var(--linea); border-radius: 12px; }
 .recien button { flex: none; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--alerta) 40%, var(--linea)); border-radius: 10px; background: var(--caja); color: var(--alerta); font: inherit; font-weight: 700; cursor: pointer; }
+/* Salud */
+.salud-resumen p { gap: 14px; }
+.salud-resumen p span { color: var(--suave); flex: none; }
+.salud-resumen p b { text-align: right; font-weight: 600; }
+.forma-gasto small.aviso-tira { color: var(--alerta); font-weight: 700; }
+dialog .presion { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.edad-ej { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; color: var(--suave); font-size: 14px; text-decoration: none; }
+.edad-ej input { width: 90px; font-size: 18px; text-align: center; }
+a.edad-ej b { color: var(--texto); font-size: 17px; }
+/* Biblioteca de ejercicios por grupo muscular */
+.biblio { margin: 14px 0 6px; padding: 12px; border-radius: 16px; background: color-mix(in srgb, var(--c-ej) 8%, var(--caja)); border: 1px solid color-mix(in srgb, var(--c-ej) 30%, var(--linea)); }
+.biblio-tit { display: flex; justify-content: space-between; align-items: center; margin: 0 2px 8px; color: var(--c-ej); }
+.biblio-tit span { min-width: 26px; padding: 2px 8px; border-radius: 12px; background: var(--c-ej); color: #fff; font-size: 13px; font-weight: 700; text-align: center; }
+.biblio .fila { border-radius: 12px; margin-bottom: 6px; border: 1px solid var(--linea); }
+.biblio .atajos { margin: 8px 0 0; }
+.edad-ej b { white-space: nowrap; }
