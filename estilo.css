@@ -392,3 +392,19 @@ a.edad-ej b { color: var(--texto); font-size: 17px; }
 .hist-momento > summary b { font-size: 15px; }
 .hist-momento[open] > summary { background: color-mix(in srgb, var(--c-kcal) 7%, var(--caja)); }
 .hist-momento .fila-comida { padding: 0 8px 0 22px; }
+/* Gráfico de barras por día (calorías, minutos de ejercicio) */
+.graf-dias { background: var(--caja); border: 1px solid var(--linea); border-radius: 16px; padding: 14px 12px 10px; box-shadow: var(--sombra); }
+.gd-barras { position: relative; display: flex; align-items: stretch; gap: 3px; height: 140px; border-bottom: 1px solid var(--linea); }
+.gd-barras button { flex: 1; display: flex; align-items: flex-end; padding: 0; border: 0; background: none; cursor: pointer; min-width: 0; }
+.gd-barras button b { display: block; width: 100%; border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--sec) 75%, var(--caja)); }
+.gd-barras button.hoy b { background: var(--sec); }
+.gd-barras button.pasado b { background: var(--alerta); }
+.gd-barras button.elegida b { outline: 2px solid var(--texto); outline-offset: 1px; }
+.gd-lim { position: absolute; left: 0; right: 0; border-top: 2px dashed var(--suave); pointer-events: none; z-index: 1; }
+.gd-lim span { position: absolute; right: 0; bottom: 2px; font-size: 11px; font-style: normal; color: var(--suave); background: var(--caja); padding: 0 4px; border-radius: 4px; }
+.gd-dias { display: flex; gap: 3px; margin-top: 4px; }
+.gd-dias span { flex: 1; text-align: center; font-size: 11px; color: var(--suave); font-variant-numeric: tabular-nums; }
+.gd-dias span.hoy { color: var(--texto); font-weight: 700; }
+.gd-info { margin: 8px 2px 0; font-size: 14px; color: var(--suave); }
+.gd-info b { color: var(--texto); }
+.hist-dia .fila-comida div.fila { cursor: default; }

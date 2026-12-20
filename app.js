@@ -56,8 +56,8 @@ function datosDePrueba() {
     gastos: [{ id: 'a1', fecha: h, monto: 350, moneda: 'UYU', categoria: 'panadería' }, { id: 'a2', fecha: h, monto: 2480, moneda: 'UYU', categoria: 'supermercado' }, { id: 'a3', fecha: h, monto: 40, moneda: 'USD', categoria: 'ferretería', propiedad: 'san_luis' }],
     recurrentes: [{ id: 'r1', categoria: 'internet', monto: 1200, moneda: 'UYU', propiedad: 'casa', dia: 1, ultimo: mesAnterior(h.slice(0, 7)) }],
     alimentos: [['milanesa de carne', '1 unidad (150 g)', 400], ['puré de papa', '1 porción (200 g)', 210], ['pan flauta', '1 flauta (250 g)', 690], ['café con leche', '1 taza (200 ml)', 100], ['manzana', '1 unidad', 80], ['asado de tira', '1 porción (250 g)', 750]].map(([nombre, porcion, kcal], i) => ({ id: 'k' + i, nombre, porcion, kcal })),
-    comidas: [{ id: 'c1', fecha: h, momento: 'desayuno', comida: 'café con leche', cantidad: '1 taza', kcal: 100 }, { id: 'c2', fecha: h, momento: 'almuerzo', comida: 'milanesa de carne con puré', cantidad: '1 plato', kcal: 610 }, { id: 'c3', fecha: antes(1), momento: 'cena', comida: 'asado de tira', cantidad: '2 porciones', kcal: 1500 }, { id: 'c4', fecha: antes(1), momento: 'almuerzo', comida: 'tallarines con salsa', cantidad: '1 plato', kcal: 650, estimado: true }],
-    ajustes: [{ id: 'j1', clave: 'limite_kcal', valor: '2000' },
+    comidas: [{ id: 'c1', fecha: h, momento: 'desayuno', comida: 'café con leche', cantidad: '1 taza', kcal: 100 }, { id: 'c2', fecha: h, momento: 'almuerzo', comida: 'milanesa de carne con puré', cantidad: '1 plato', kcal: 610 }, { id: 'c3', fecha: antes(1), momento: 'cena', comida: 'asado de tira', cantidad: '2 porciones', kcal: 1500 }, { id: 'c4', fecha: antes(1), momento: 'almuerzo', comida: 'tallarines con salsa', cantidad: '1 plato', kcal: 650, estimado: true }, ...[[2, 1850], [3, 2300], [4, 1600], [6, 2150], [7, 1900], [9, 1700], [10, 2450], [12, 1800]].map(([d, k], i) => ({ id: 'cv' + i, fecha: antes(d), momento: 'almuerzo', comida: 'comida inventada', cantidad: '1 plato', kcal: k }))],
+    ajustes: [{ id: 'j1', clave: 'limite_kcal', valor: '2000' }, { id: 'j0', clave: 'ej_dias', valor: JSON.stringify([[1, 'Piernas en casa', 'piernas', 30, 5, 5], [3, 'Espalda con bandas', 'espalda', 27, 4, 5], [5, 'Piernas en casa', 'piernas', 30, 5, 5], [8, 'Brazos en el gimnasio', 'brazos', 45, 6, 6]].map(([d, titulo, musculo, minutos, hechos, total], i) => ({ rid: 'p' + i, fecha: antes(d), titulo, musculo, minutos, hechos, total, ejercicios: ['Sentadilla', 'Estocadas', 'Puente de glúteos'].slice(0, 3) }))) },
       { id: 'j2', clave: 'salud', valor: JSON.stringify({ nacimiento: '1962-05-14', altura: 176, sangre: 'O+', alergias: 'Penicilina', mutualista: 'Camedur', contacto: 'Ana – 099 123 456' }) },
       { id: 'j3', clave: 'salud_controles', valor: JSON.stringify([{ id: 'k1', fecha: hoy(), peso: 82.5, alta: 132, baja: 84, pulso: 70 }, { id: 'k2', fecha: new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10), peso: 83.1 }]) },
       { id: 'j4', clave: 'salud_estudios', valor: JSON.stringify([
@@ -787,6 +787,28 @@ function vistaAlimentacion() {
     `<div class="atajos"><button class="exportar" id="limite">Límite diario: ${kcal(lim)} kcal</button></div>` +
     historialKcal(lim);
 }
+// Gráfico de barras por día (los últimos 14, hoy a la derecha). Con lim dibuja la raya del límite y pinta en rojo lo que se pasa.
+// Tocar una barra muestra ese día abajo.
+const GD = {};
+function graficoDias(id, valorDe, { lim = 0, unidad = '', fmt = String, dias = 14 } = {}) {
+  const fs = Array.from({ length: dias }, (_, i) => { const d = new Date(hoy() + 'T12:00Z'); d.setUTCDate(d.getUTCDate() - (dias - 1 - i)); return d.toISOString().slice(0, 10); });
+  const ps = fs.map(f => ({ f, v: valorDe(f) })), max = Math.max(lim, ...ps.map(p => p.v), 1) * 1.1;
+  const con = ps.filter(p => p.v > 0), prom = con.length ? con.reduce((s, p) => s + p.v, 0) / con.length : 0, pasados = lim ? con.filter(p => p.v > lim).length : 0;
+  GD[id] = { ps, lim, unidad, fmt };
+  const resumen = con.length ? `${con.length} de ${dias} días · promedio ${fmt(Math.round(prom))} ${unidad}${lim ? ` · ${pasados ? `te pasaste ${pasados} ${pasados === 1 ? 'día' : 'días'}` : 'ningún día pasado'}` : ''}` : `Sin nada anotado en los últimos ${dias} días.`;
+  return `<div class="graf-dias">` +
+    `<div class="gd-barras">${lim ? `<i class="gd-lim" style="bottom:${lim / max * 100}%"><span>límite ${fmt(lim)}</span></i>` : ''}` +
+    ps.map((p, i) => `<button type="button" data-gd="${id}" data-i="${i}" class="${lim && p.v > lim ? 'pasado' : ''}${p.f === hoy() ? ' hoy' : ''}" aria-label="${esc(dia(p.f))}: ${fmt(p.v)} ${unidad}"><b style="height:${p.v ? Math.max(2, p.v / max * 100) : 0}%"></b></button>`).join('') + '</div>' +
+    `<div class="gd-dias">${ps.map(p => `<span${p.f === hoy() ? ' class="hoy"' : ''}>${Number(p.f.slice(8))}</span>`).join('')}</div>` +
+    `<p class="gd-info" id="${id}-info">${resumen}</p></div>`;
+}
+function verBarra(b) {
+  const g = GD[b.dataset.gd], p = g?.ps[b.dataset.i]; if (!p) return;
+  b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('elegida', x === b));
+  const nd = p.f === hoy() ? 'hoy' : NOMBRE_DIA(p.f);
+  $('#' + b.dataset.gd + '-info').innerHTML = `<b>${nd[0].toUpperCase() + nd.slice(1)} ${dia(p.f).slice(0, 5)}: ${g.fmt(p.v)} ${g.unidad}</b>` +
+    (g.lim && p.v > g.lim ? ` · <span class="alerta">te pasaste ${g.fmt(p.v - g.lim)}</span>` : g.lim && p.v ? ` · sobraron ${g.fmt(g.lim - p.v)}` : '');
+}
 // Historial: cada día es un desplegable con sus comidas (desayuno, almuerzo…), que a su vez se despliegan.
 // Lo que dejás abierto queda abierto mientras usás el programa.
 const abiertos = new Set();
@@ -795,7 +817,8 @@ function historialKcal(lim) {
   // todos los días con algo anotado, hoy incluido (el más nuevo arriba)
   const dias = [...new Set(D.comidas.map(c => c.fecha))].sort().reverse();
   if (!dias.length) return '';
-  return '<h2>Mis días · qué comí</h2>' + dias.map(f => {
+  return '<h2>Calorías por día</h2>' + graficoDias('gd-kcal', kcalDia, { lim, unidad: 'kcal', fmt: kcal }) +
+    '<h2>Mis días · qué comí</h2>' + dias.map(f => {
     const del = D.comidas.filter(c => c.fecha === f), t = del.reduce((s, c) => s + Number(c.kcal), 0), k = 'dia-' + f, nd = f === hoy() ? 'hoy' : NOMBRE_DIA(f);
     const momentos = MOMENTOS.map(([m, nom]) => {
       const l = del.filter(c => (c.momento || 'otro') === m); if (!l.length) return '';
@@ -961,7 +984,8 @@ function vistaEjercicios() {
       radios('minutos', [[20, '20 min'], [30, '30 min'], [45, '45 min'], [60, '1 hora']]) +
       `<button class="armar" id="armar-rutina"${rutinaPedida ? ' disabled' : ''}>${rutinaPedida ? 'Armando tu rutina…' : 'Armar rutina nueva'}</button>` +
       (rutinaError ? `<p class="alerta">${esc(rutinaError)}</p>` : '') +
-      `<div id="rutina">${rutina && (rutina.musculo || musculoVisto) === musculoVisto ? tarjetaRutina : ''}</div>`);
+      `<div id="rutina">${rutina && (rutina.musculo || musculoVisto) === musculoVisto ? tarjetaRutina : ''}</div>`) +
+    vistaDiasEjercicio();
 }
 // ---------- Biblioteca: mis ejercicios por grupo muscular (los de las rutinas quedan solos, y se cargan a mano). Va en ajustes. ----------
 const biblioteca = () => leerAjuste('ej_biblioteca', []) || [];
@@ -1002,6 +1026,40 @@ function hacerBiblioteca() {
   rutina = { titulo: 'Mis ejercicios de ' + nombreMusculo(m).toLowerCase(), musculo: m, ejercicios: l.map(x => ({ nombre: x.nombre + (x.peso ? ' (' + x.peso + ')' : ''), series: x.series || 3, reps: x.reps || '12', como: x.como || '' })) };
   localStorage.setItem('rutina', JSON.stringify(rutina)); pintarEjercicios();
   document.getElementById('rutina')?.scrollIntoView({ behavior: 'smooth' });
+}
+// ---------- Mis días de ejercicio: al tildar, la rutina queda anotada en ese día con sus minutos (va en ajustes, ej_dias) ----------
+const ejDias = () => leerAjuste('ej_dias', []) || [];
+const minutosDia = f => ejDias().filter(x => x.fecha === f).reduce((s, x) => s + Number(x.minutos || 0), 0);
+let colaEj = Promise.resolve();
+function registrarEjercicio() {
+  if (!D.ajustes || !rutina) return;
+  const r = rutina, f = hoy(), hechos = r.ejercicios.filter(e => e.hecho);
+  const reg = { rid: r.rid, fecha: f, titulo: r.titulo, musculo: r.musculo || elegidoEj.musculo, hechos: hechos.length, total: r.ejercicios.length,
+    minutos: Math.round((r.minutos || elegidoEj.minutos || 30) * hechos.length / r.ejercicios.length), ejercicios: hechos.map(e => e.nombre) };
+  colaEj = colaEj.then(async () => {
+    const l = ejDias().filter(x => !(x.rid === reg.rid && x.fecha === f));
+    await ponerAjuste('ej_dias', reg.hechos ? [...l, reg] : l);
+    D.ajustes = await db.sel('ajustes');
+    const y = window.scrollY; pintarEjercicios(); window.scrollTo(0, y);
+  }).catch(fallo);
+}
+async function borrarEjDia(clave) {
+  const [rid, f] = clave.split('|'), x = ejDias().find(x => x.rid === rid && x.fecha === f);
+  if (!x || !confirm(`¿Borrar «${x.titulo}» del ${dia(f).slice(0, 5)}?`)) return;
+  await ponerAjuste('ej_dias', ejDias().filter(y => y !== x));
+  D.ajustes = await db.sel('ajustes');
+  const y = window.scrollY; pintarEjercicios(); window.scrollTo(0, y);
+}
+function vistaDiasEjercicio() {
+  if (!D.ajustes) return '';
+  const l = ejDias(), dias = [...new Set(l.map(x => x.fecha))].sort().reverse();
+  return '<h2>Minutos de ejercicio por día</h2>' + graficoDias('gd-ej', minutosDia, { unidad: 'min' }) +
+    (dias.length ? '<h2>Mis días de ejercicio</h2>' + dias.slice(0, 60).map(f => {
+      const del = l.filter(x => x.fecha === f), k = 'ej-' + f, nd = f === hoy() ? 'hoy' : NOMBRE_DIA(f);
+      return `<details class="hist-dia" data-abre="${k}"${abiertos.has(k) ? ' open' : ''}><summary><b>${nd[0].toUpperCase() + nd.slice(1)} ${dia(f)}</b><small>${esc(del.map(x => nombreMusculo(x.musculo)).join(', '))}</small><span class="ok-txt">${minutosDia(f)} min</span></summary>` +
+        del.map(x => `<div class="fila-comida"><div class="fila"><span>${esc(x.titulo)}<span class="sub">${x.hechos} de ${x.total} hechos · ${esc((x.ejercicios || []).join(', '))}</span></span><span>${x.minutos}<span class="sub">min</span></span></div>` +
+          `<button class="borrar-comida" data-borrar-ejdia="${esc(x.rid + '|' + x.fecha)}" aria-label="Borrar ${esc(x.titulo)}">✕</button></div>`).join('') + '</details>';
+    }).join('') : '<p class="sub nota">Cuando tildes los ejercicios de una rutina, quedan anotados acá en ese día, con sus minutos.</p>');
 }
 const pintarEjercicios = () => { if (tab === 'ejercicios') main.innerHTML = (PRUEBA ? '<div class="prueba">MODO DE PRUEBA: datos inventados, no se guardan.</div>' : '') + vistaEjercicios(); };
 // ---------- Salud: mis datos (fijos) y los controles de peso y presión. Todo va en la tabla ajustes, en la nube y privado. ----------
@@ -1297,7 +1355,7 @@ async function pedirRutina() {
   rutinaPedida = true; rutinaError = ''; pintarEjercicios();
   try {
     const r = PRUEBA ? await new Promise(ok => setTimeout(() => ok({ ...structuredClone(RUTINA_PRUEBA), edad }), 800)) : await pedirAsistente({ ...elegidoEj, edad }, 'rutina');
-    rutina = r; localStorage.setItem('rutina', JSON.stringify(rutina));
+    rutina = { ...r, minutos: elegidoEj.minutos }; localStorage.setItem('rutina', JSON.stringify(rutina));
     guardarRutinaEnBiblioteca({ ...r, musculo: r.musculo || elegidoEj.musculo }).catch(() => { /* si falla, la rutina igual queda */ });
   } catch (x) { rutinaError = x.message || 'No pude armar la rutina. Probá de nuevo.'; }
   rutinaPedida = false; pintarEjercicios();
@@ -1318,9 +1376,8 @@ function cajaHablar(q, ejemplo, etiqueta) {
     `<button${ocupado ? ' disabled' : ''}>${h.esperando ? '…' : 'Anotar'}</button></form>` +
     (h.escuchando ? '<p class="sub">Te escucho… tocá ⏹ al terminar.</p>' : '') +
     (h.respuesta ? `<p class="globo${h.respuesta.error ? ' alerta' : ''}">${esc(h.respuesta.texto)}</p>` : '') +
-    // lo que el asistente acaba de anotar, con su botón para borrarlo si no era eso
-    (q === 'comida' && h.nuevas?.length ? `<div class="recien"><small>Se anotó:</small>${h.nuevas.map(id => D.comidas.find(c => c.id === id)).filter(Boolean).map(c =>
-      `<p><span>${esc(c.comida)} · ${kcal(c.kcal)} kcal</span><button type="button" data-borrar-comida="${esc(c.id)}">🗑 Borrar</button></p>`).join('')}</div>` : '');
+    // recién anotado: un aviso corto con Anular, que se va solo a los pocos segundos (el plato ya queda en la lista)
+    (q === 'comida' && h.nuevas?.length ? `<div class="recien"><p><span>✓ Anotado</span><button type="button" data-anular-comida>Anular</button></p></div>` : '');
 }
 async function anotarHablado(q, texto) {
   const h = HABLADO[q];
@@ -1335,7 +1392,23 @@ async function anotarHablado(q, texto) {
   h.esperando = false;
   if (tab !== h.pantalla) return;
   await pintar().catch(fallo); // trae lo anotado
-  if (q === 'comida' && D.comidas) { h.nuevas = D.comidas.filter(c => !antes.has(c.id)).map(c => c.id); if (h.nuevas.length) pintarHablado(q); }
+  if (q === 'comida' && D.comidas) {
+    h.nuevas = D.comidas.filter(c => !antes.has(c.id)).map(c => c.id);
+    if (h.nuevas.length) {
+      h.respuesta = null; pintarHablado(q); // ya quedó anotado: sin el detalle arriba
+      clearTimeout(h.reloj);
+      h.reloj = setTimeout(() => { h.nuevas = []; if (!h.esperando && !h.escuchando) pintarHablado(q); }, 8000);
+    }
+  }
+}
+// Anular lo recién anotado (todo lo de esa vez)
+async function anularComida() {
+  const h = HABLADO.comida, ids = h.nuevas || [];
+  clearTimeout(h.reloj); h.nuevas = [];
+  for (const id of ids) await db.del('comidas', id);
+  h.respuesta = ids.length ? { texto: 'Anulado.' } : null;
+  const y = window.scrollY; await pintar(); window.scrollTo(0, y);
+  h.reloj = setTimeout(() => { h.respuesta = null; if (!h.esperando && !h.escuchando) pintarHablado('comida'); }, 4000);
 }
 async function borrarComida(id) {
   const c = (D.comidas || []).find(x => x.id === id);
@@ -1742,14 +1815,20 @@ $('#irinicio').onclick = () => {
 };
 $('#salir').onclick = () => pantallaClave();
 main.addEventListener('submit', e => { if (e.target.dataset.hablar) { e.preventDefault(); return anotarHablado(e.target.dataset.hablar, e.target.dicho.value); } if (e.target.id === 'decir') { e.preventDefault(); enviar(e.target.mensaje.value).catch(fallo); } });
-main.addEventListener('click', e => { const mu = e.target.closest('.musculos label'); if (mu && mu.querySelector('input').value === musculoVisto) { e.preventDefault(); musculoVisto = null; rutinaError = ''; return pintarEjercicios(); }const av = e.target.closest('[data-avisos]'); if (av) return avisosMails(av.dataset.avisos, av); const ej = e.target.closest('[data-ejemplo]'); if (ej) return enviar(ej.dataset.ejemplo).catch(fallo); const es = e.target.closest('[data-escribir]'); if (es) { const i = main.querySelector('[name=mensaje]'); i.value = es.dataset.escribir; i.focus(); return; } if (e.target.closest('[data-nueva]')) { charla = []; return pintar().catch(fallo); } if (e.target.closest('#mic')) return microfono().catch(fallo); if (e.target.closest('#exportar')) return exportarResumen(); const ad = e.target.closest('#actualizar-dolar'); if (ad) { ad.disabled = true; ad.textContent = 'Actualizando…'; return traerHistoria(true); } const cm = e.target.closest('[data-comida]'); if (cm) return editarComida(D.comidas.find(c => c.id === cm.dataset.comida)); const al = e.target.closest('[data-alimento]'); if (al) return formAlimento(D.alimentos.find(a => a.id === al.dataset.alimento)); const dk = e.target.closest('[data-dia-kcal]'); if (dk) { diaKcal = dk.dataset.diaKcal; window.scrollTo(0, 0); return pintar().catch(fallo); } if (e.target.closest('#limite')) return cambiarLimite(); if (e.target.closest('#armar-rutina')) return pedirRutina(); if (e.target.closest('#gasto-mano')) return nuevoGasto(); const mc = e.target.closest('[data-mic]'); if (mc) return microfonoAca(mc.dataset.mic); if (e.target.closest('#nuevo-biblio')) return formBiblio(); if (e.target.closest('#hacer-biblio')) return hacerBiblioteca(); const bb = e.target.closest('[data-biblio]'); if (bb) return formBiblio(biblioteca().find(x => x.id === bb.dataset.biblio)); if (e.target.closest('#salud-datos')) return editarSalud(); if (e.target.closest('#cita-nueva')) return formSalud('citas'); const imp = e.target.closest('[data-imprimir]'); if (imp) return imprimir(imp.dataset.imprimir); const wsp = e.target.closest('[data-whatsapp]'); if (wsp) return mandarWhatsapp(wsp.dataset.whatsapp); const est = e.target.closest('[data-estudio]'); if (est) { estSel = est.dataset.estudio; location.hash = 'salud_estudio'; return; } const fs = e.target.closest('[data-salud]'); if (fs) return formSalud(fs.dataset.salud, itemsSalud(fs.dataset.salud).find(x => x.id === fs.dataset.idSalud)); const bk = e.target.closest('[data-borrar-control]'); if (bk) return borrarControl(bk.dataset.borrarControl).catch(fallo); const bc = e.target.closest('[data-borrar-comida]'); if (bc) return borrarComida(bc.dataset.borrarComida).catch(fallo); const pg = e.target.closest('[data-pago]'); if (pg) return anotarPago(pg.dataset.pago); const cb = e.target.closest('[data-cat]'); if (cb) { catSel = cb.dataset.cat; location.hash = 'categoria'; return; } const f = e.target.closest('.fila'); if (f?.dataset.id) detalle(f.dataset.id); });
+main.addEventListener('click', e => { const mu = e.target.closest('.musculos label'); if (mu && mu.querySelector('input').value === musculoVisto) { e.preventDefault(); musculoVisto = null; rutinaError = ''; return pintarEjercicios(); }const av = e.target.closest('[data-avisos]'); if (av) return avisosMails(av.dataset.avisos, av); const ej = e.target.closest('[data-ejemplo]'); if (ej) return enviar(ej.dataset.ejemplo).catch(fallo); const es = e.target.closest('[data-escribir]'); if (es) { const i = main.querySelector('[name=mensaje]'); i.value = es.dataset.escribir; i.focus(); return; } if (e.target.closest('[data-nueva]')) { charla = []; return pintar().catch(fallo); } if (e.target.closest('#mic')) return microfono().catch(fallo); if (e.target.closest('#exportar')) return exportarResumen(); const ad = e.target.closest('#actualizar-dolar'); if (ad) { ad.disabled = true; ad.textContent = 'Actualizando…'; return traerHistoria(true); } const cm = e.target.closest('[data-comida]'); if (cm) return editarComida(D.comidas.find(c => c.id === cm.dataset.comida)); const al = e.target.closest('[data-alimento]'); if (al) return formAlimento(D.alimentos.find(a => a.id === al.dataset.alimento)); const dk = e.target.closest('[data-dia-kcal]'); if (dk) { diaKcal = dk.dataset.diaKcal; window.scrollTo(0, 0); return pintar().catch(fallo); } if (e.target.closest('#limite')) return cambiarLimite(); if (e.target.closest('#armar-rutina')) return pedirRutina(); if (e.target.closest('#gasto-mano')) return nuevoGasto(); const mc = e.target.closest('[data-mic]'); if (mc) return microfonoAca(mc.dataset.mic); if (e.target.closest('#nuevo-biblio')) return formBiblio(); if (e.target.closest('#hacer-biblio')) return hacerBiblioteca(); const bb = e.target.closest('[data-biblio]'); if (bb) return formBiblio(biblioteca().find(x => x.id === bb.dataset.biblio)); if (e.target.closest('#salud-datos')) return editarSalud(); if (e.target.closest('#cita-nueva')) return formSalud('citas'); const imp = e.target.closest('[data-imprimir]'); if (imp) return imprimir(imp.dataset.imprimir); const wsp = e.target.closest('[data-whatsapp]'); if (wsp) return mandarWhatsapp(wsp.dataset.whatsapp); const est = e.target.closest('[data-estudio]'); if (est) { estSel = est.dataset.estudio; location.hash = 'salud_estudio'; return; } const fs = e.target.closest('[data-salud]'); if (fs) return formSalud(fs.dataset.salud, itemsSalud(fs.dataset.salud).find(x => x.id === fs.dataset.idSalud)); const bk = e.target.closest('[data-borrar-control]'); if (bk) return borrarControl(bk.dataset.borrarControl).catch(fallo); const bc = e.target.closest('[data-borrar-comida]'); if (bc) return borrarComida(bc.dataset.borrarComida).catch(fallo); if (e.target.closest('[data-anular-comida]')) return anularComida().catch(fallo); const gdb = e.target.closest('[data-gd]'); if (gdb) return verBarra(gdb); const bed = e.target.closest('[data-borrar-ejdia]'); if (bed) return borrarEjDia(bed.dataset.borrarEjdia).catch(fallo); const pg = e.target.closest('[data-pago]'); if (pg) return anotarPago(pg.dataset.pago); const cb = e.target.closest('[data-cat]'); if (cb) { catSel = cb.dataset.cat; location.hash = 'categoria'; return; } const f = e.target.closest('.fila'); if (f?.dataset.id) detalle(f.dataset.id); });
 main.addEventListener('change', e => { if (e.target.id === 'foto' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; gastoDesdeFoto(f); } if (e.target.id === 'foto-comida' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; comidaDesdeFoto(f); } if (e.target.id === 'foto-medicamento' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; medicamentoDesdeFoto(f).catch(fallo); } if (e.target.classList.contains('foto-codigo') && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; alimentoDesdeCodigo(f).catch(fallo); } });
 main.addEventListener('toggle', e => { const d = e.target; if (d.dataset?.abre) abiertos[d.open ? 'add' : 'delete'](d.dataset.abre); if (d.classList?.contains('mes-est') && mesesAbiertos) mesesAbiertos[d.open ? 'add' : 'delete'](d.dataset.mes); }, true);
 for (const tipo of ['pointerdown', 'pointermove']) main.addEventListener(tipo, e => { if (e.target.closest('#graf-dolar')) verDiaDolar(e); });
 main.addEventListener('input', e => { if (e.target.id === 'q') { consulta = e.target.value; $('#resultados').innerHTML = resultadosBusqueda(); } if (e.target.id === 'qk') { consultaKcal = e.target.value; $('#res-kcal').innerHTML = resultadosKcal(); } });
 main.addEventListener('change', e => {
   if (e.target.dataset.cita) return marcarCita(agendaDatos.eventos[e.target.dataset.cita], e.target.checked);
-  if (e.target.dataset.ej) { rutina.ejercicios[e.target.dataset.ej].hecho = e.target.checked; localStorage.setItem('rutina', JSON.stringify(rutina)); const y = window.scrollY; pintarEjercicios(); window.scrollTo(0, y); return; }
+  if (e.target.dataset.ej) {
+    // la misma rutina otro día empieza de cero (lo tildado ayer ya quedó anotado en ayer)
+    if (rutina.dia !== hoy()) { rutina.ejercicios.forEach(x => { x.hecho = false; }); rutina.dia = hoy(); }
+    rutina.rid ||= Date.now().toString(36); rutina.minutos ||= elegidoEj.minutos;
+    rutina.ejercicios[e.target.dataset.ej].hecho = e.target.checked; localStorage.setItem('rutina', JSON.stringify(rutina));
+    const y = window.scrollY; pintarEjercicios(); window.scrollTo(0, y); registrarEjercicio(); return;
+  }
   if (tab === 'ejercicios' && ['musculo', 'lugar', 'minutos'].includes(e.target.name)) { elegidoEj[e.target.name] = e.target.name === 'minutos' ? Number(e.target.value) : e.target.value; localStorage.setItem('ejercicio_elegido', JSON.stringify(elegidoEj)); if (e.target.name === 'musculo') { musculoVisto = e.target.value; rutinaError = ''; pintarEjercicios(); } return; }
   if (e.target.id === 'edad-ej') return guardarEdad(e.target.value).catch(fallo);
   if (e.target.id === 'dia-kcal' && e.target.value) { diaKcal = e.target.value; pintar().catch(fallo); }
