@@ -783,6 +783,7 @@ function vistaAlimentacion() {
     `<div class="forma-gasto foto-plato" style="--t:var(--c-kcal)"><span>💬</span><b>¿Qué estás comiendo?</b><small>Escribilo o tocá 🎤 y decilo</small>` +
     cajaHablar('comida', 'Ej.: una milanesa con puré', 'Qué estás comiendo') + '</div>' +
     `<label class="forma-gasto" style="--t:var(--c-kcal)"><span>📷</span><b>Foto del plato</b><small>El asistente calcula las calorías</small><input id="foto-comida" type="file" accept="image/*" hidden></label>` +
+    `<label class="forma-gasto" style="--t:var(--c-kcal)"><span>🏷️</span><b>Código de barras</b><small>Foto al código de la bolsa: agrega el alimento a la tabla</small><input class="foto-codigo" type="file" accept="image/*" capture="environment" hidden></label>` +
     (porMomento || '<p class="vacio">No hay nada anotado este día. Contale arriba qué comiste, sacale una foto o tocá +.</p>') +
     `<a class="boton-cat" href="#tabla_kcal"><b>Tabla de calorías</b><span>${(D.alimentos || []).length} alimentos</span></a>` +
     `<div class="atajos"><button class="exportar" id="limite">Límite diario: ${kcal(lim)} kcal</button></div>` +
@@ -797,6 +798,7 @@ const llanoKcal = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]
 function vistaTablaKcal() {
   if (!D.alimentos) return faltaBase;
   return `<input type="search" id="qk" value="${esc(consultaKcal)}" placeholder="Buscar: milanesa, pan, asado…" autocomplete="off" aria-label="Buscar alimento">` +
+    `<label class="boton-cat codigo-k"><b>🏷️ ¿No está? Sacale foto al código de barras</b><input class="foto-codigo" type="file" accept="image/*" capture="environment" hidden></label>` +
     '<p class="sub nota">Calorías por porción. Tocá uno para corregirlo.</p>' + `<div id="res-kcal">${resultadosKcal()}</div>`;
 }
 const MOMENTO = def => lista('momento', 'Comida', MOMENTOS).replace(`value="${def}"`, `value="${def}" selected`);
@@ -852,8 +854,9 @@ function editarComida(c) {
     [['Guardar cambios', f => db.upd('comidas', c.id, { comida: f.comida.trim(), cantidad: f.cantidad || null, kcal: Math.round(Number(f.kcal)), momento: f.momento, fecha: f.fecha, estimado: !!c.estimado && Math.round(Number(f.kcal)) === Math.round(Number(c.kcal)) }), 'si'], borrar('comidas', c.id)]);
   poner({ comida: c.comida, cantidad: c.cantidad, kcal: Math.round(Number(c.kcal)), fecha: c.fecha });
 }
-function formAlimento(a) {
-  dialogo(a ? 'Corregir alimento' : 'Alimento nuevo', campo('nombre', 'Nombre', 'required maxlength="60"') + campo('porcion', 'Porción', 'required maxlength="40" placeholder="Ej.: 1 unidad (60 g), 100 g, 1 plato"') + campo('kcal', 'Calorías de esa porción', 'type="number" step="1" min="0" inputmode="numeric" required'),
+// previo: lo que trajo el código de barras (nombre, porción, calorías y una nota), para revisar antes de guardar
+function formAlimento(a, previo) {
+  dialogo(a ? 'Corregir alimento' : 'Alimento nuevo', (previo?.nota ? `<p class="sub">${esc(previo.nota)}</p>` : '') + campo('nombre', 'Nombre', 'required maxlength="60"') + campo('porcion', 'Porción', 'required maxlength="40" placeholder="Ej.: 1 unidad (60 g), 100 g, 1 plato"') + campo('kcal', 'Calorías de esa porción', 'type="number" step="1" min="0" inputmode="numeric" required'),
     [['Guardar', f => {
       const nombre = f.nombre.trim().toLowerCase(), otro = (D.alimentos || []).find(x => llanoKcal(x.nombre) === llanoKcal(nombre) && x.id !== a?.id);
       if (otro) throw new Error('Ya está en la tabla: ' + otro.nombre + '.');
@@ -861,6 +864,47 @@ function formAlimento(a) {
       return a ? db.upd('alimentos', a.id, datos) : db.ins('alimentos', datos);
     }, 'si'], ...(a ? [borrar('alimentos', a.id)] : [])]);
   if (a) poner({ nombre: a.nombre, porcion: a.porcion, kcal: Math.round(Number(a.kcal)) });
+  else if (previo) poner({ nombre: previo.nombre || '', porcion: previo.porcion || '', kcal: previo.kcal ?? '' });
+}
+// ---------- Código de barras: foto del código de la bolsa → se busca el producto en Open Food Facts (base pública y gratis) ----------
+// Solo viaja el número del código, nada tuyo. Si no está, se abre el formulario para completarlo mirando la tabla del paquete.
+async function leerCodigo(archivo) {
+  const url = URL.createObjectURL(archivo);
+  try {
+    // Android (Chrome) trae lector propio; en iPhone se usa ZXing, que se baja solo la primera vez
+    if ('BarcodeDetector' in window) {
+      const img = await createImageBitmap(archivo);
+      const r = await new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128'] }).detect(img).catch(() => []);
+      if (r[0]?.rawValue) return r[0].rawValue;
+    }
+    if (!window.ZXing) await new Promise((ok, mal) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js'; s.onload = ok; s.onerror = () => mal(new Error('No se pudo cargar el lector de códigos. Revisá la conexión.')); document.head.append(s); });
+    const r = await new ZXing.BrowserMultiFormatReader().decodeFromImageUrl(url).catch(() => null);
+    return r?.getText?.() || r?.text || '';
+  } finally { URL.revokeObjectURL(url); }
+}
+async function alimentoDesdeCodigo(archivo) {
+  dialogo('Leyendo el código…', '<p>Un momento, estoy buscando el producto.</p>', []);
+  let codigo = '', p = null;
+  try {
+    codigo = await leerCodigo(archivo);
+    if (!codigo) { dlg.close(); return dialogo('No pude leer el código', '<p>Probá otra foto: con buena luz, el código derecho, entero y bien de cerca.</p><p>O cargalo a mano con los datos de la tabla del paquete.</p>', [['Cargar a mano', () => { setTimeout(() => formAlimento(null, { porcion: '100 g' })); }, 'si']]); }
+    const res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(codigo)}.json?fields=product_name,product_name_es,brands,serving_size,nutriments`);
+    const j = await res.json().catch(() => ({}));
+    if (j.status === 1) p = j.product;
+  } catch (x) {
+    dlg.close();
+    return dialogo('No se pudo buscar', `<p class="alerta">${esc(x.message || 'Probá de nuevo.')}</p>`, []);
+  }
+  dlg.close();
+  if (!p) return formAlimento(null, { porcion: '100 g', nota: `No encontré el código ${codigo} en la base de productos. Completalo mirando la tabla nutricional del paquete (calorías = «valor energético» en kcal).` });
+  const n = p.nutriments || {}, nombre = [p.product_name_es || p.product_name, p.brands?.split(',')[0]].filter(Boolean).join(' ').toLowerCase().slice(0, 60);
+  const porPorcion = n['energy-kcal_serving'] != null && p.serving_size;
+  const kcal100 = n['energy-kcal_100g'] ?? (n['energy_100g'] != null ? n['energy_100g'] / 4.184 : null);
+  formAlimento(null, {
+    nombre, porcion: porPorcion ? String(p.serving_size).slice(0, 40) : '100 g',
+    kcal: porPorcion ? Math.round(n['energy-kcal_serving']) : kcal100 != null ? Math.round(kcal100) : '',
+    nota: `Código ${codigo}: lo encontré en la base de productos. Revisá el nombre y las calorías con el paquete antes de guardar.` + (kcal100 == null && !porPorcion ? ' No trae las calorías: ponelas a mano.' : ''),
+  });
 }
 function cambiarLimite() {
   dialogo('Límite diario de calorías', campo('kcal', 'Calorías por día', 'type="number" step="50" min="800" max="6000" inputmode="numeric" required') + '<p class="sub">Si te pasás, el número se pone en rojo.</p>',
@@ -1657,7 +1701,7 @@ $('#irinicio').onclick = () => {
 $('#salir').onclick = () => pantallaClave();
 main.addEventListener('submit', e => { if (e.target.dataset.hablar) { e.preventDefault(); return anotarHablado(e.target.dataset.hablar, e.target.dicho.value); } if (e.target.id === 'decir') { e.preventDefault(); enviar(e.target.mensaje.value).catch(fallo); } });
 main.addEventListener('click', e => { const mu = e.target.closest('.musculos label'); if (mu && mu.querySelector('input').value === musculoVisto) { e.preventDefault(); musculoVisto = null; rutinaError = ''; return pintarEjercicios(); }const av = e.target.closest('[data-avisos]'); if (av) return avisosMails(av.dataset.avisos, av); const ej = e.target.closest('[data-ejemplo]'); if (ej) return enviar(ej.dataset.ejemplo).catch(fallo); const es = e.target.closest('[data-escribir]'); if (es) { const i = main.querySelector('[name=mensaje]'); i.value = es.dataset.escribir; i.focus(); return; } if (e.target.closest('[data-nueva]')) { charla = []; return pintar().catch(fallo); } if (e.target.closest('#mic')) return microfono().catch(fallo); if (e.target.closest('#exportar')) return exportarResumen(); const ad = e.target.closest('#actualizar-dolar'); if (ad) { ad.disabled = true; ad.textContent = 'Actualizando…'; return traerHistoria(true); } const cm = e.target.closest('[data-comida]'); if (cm) return editarComida(D.comidas.find(c => c.id === cm.dataset.comida)); const al = e.target.closest('[data-alimento]'); if (al) return formAlimento(D.alimentos.find(a => a.id === al.dataset.alimento)); const dk = e.target.closest('[data-dia-kcal]'); if (dk) { diaKcal = dk.dataset.diaKcal; window.scrollTo(0, 0); return pintar().catch(fallo); } if (e.target.closest('#limite')) return cambiarLimite(); if (e.target.closest('#armar-rutina')) return pedirRutina(); if (e.target.closest('#gasto-mano')) return nuevoGasto(); const mc = e.target.closest('[data-mic]'); if (mc) return microfonoAca(mc.dataset.mic); if (e.target.closest('#nuevo-biblio')) return formBiblio(); if (e.target.closest('#hacer-biblio')) return hacerBiblioteca(); const bb = e.target.closest('[data-biblio]'); if (bb) return formBiblio(biblioteca().find(x => x.id === bb.dataset.biblio)); if (e.target.closest('#salud-datos')) return editarSalud(); if (e.target.closest('#cita-nueva')) return formSalud('citas'); const imp = e.target.closest('[data-imprimir]'); if (imp) return imprimir(imp.dataset.imprimir); const wsp = e.target.closest('[data-whatsapp]'); if (wsp) return mandarWhatsapp(wsp.dataset.whatsapp); const est = e.target.closest('[data-estudio]'); if (est) { estSel = est.dataset.estudio; location.hash = 'salud_estudio'; return; } const fs = e.target.closest('[data-salud]'); if (fs) return formSalud(fs.dataset.salud, itemsSalud(fs.dataset.salud).find(x => x.id === fs.dataset.idSalud)); const bk = e.target.closest('[data-borrar-control]'); if (bk) return borrarControl(bk.dataset.borrarControl).catch(fallo); const bc = e.target.closest('[data-borrar-comida]'); if (bc) return borrarComida(bc.dataset.borrarComida).catch(fallo); const pg = e.target.closest('[data-pago]'); if (pg) return anotarPago(pg.dataset.pago); const cb = e.target.closest('[data-cat]'); if (cb) { catSel = cb.dataset.cat; location.hash = 'categoria'; return; } const f = e.target.closest('.fila'); if (f?.dataset.id) detalle(f.dataset.id); });
-main.addEventListener('change', e => { if (e.target.id === 'foto' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; gastoDesdeFoto(f); } if (e.target.id === 'foto-comida' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; comidaDesdeFoto(f); } });
+main.addEventListener('change', e => { if (e.target.id === 'foto' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; gastoDesdeFoto(f); } if (e.target.id === 'foto-comida' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; comidaDesdeFoto(f); } if (e.target.classList.contains('foto-codigo') && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; alimentoDesdeCodigo(f).catch(fallo); } });
 main.addEventListener('toggle', e => { const d = e.target; if (d.classList?.contains('mes-est') && mesesAbiertos) mesesAbiertos[d.open ? 'add' : 'delete'](d.dataset.mes); }, true);
 for (const tipo of ['pointerdown', 'pointermove']) main.addEventListener(tipo, e => { if (e.target.closest('#graf-dolar')) verDiaDolar(e); });
 main.addEventListener('input', e => { if (e.target.id === 'q') { consulta = e.target.value; $('#resultados').innerHTML = resultadosBusqueda(); } if (e.target.id === 'qk') { consultaKcal = e.target.value; $('#res-kcal').innerHTML = resultadosKcal(); } });
