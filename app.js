@@ -960,7 +960,10 @@ function vistaSalud() {
   const s = salud(), c = controles(), edad = edadEj();
   const pesoUlt = c.find(x => x.peso), presUlt = c.find(x => x.alta);
   const imc = pesoUlt && s.altura ? pesoUlt.peso / ((s.altura / 100) ** 2) : null;
-  const imcTexto = imc ? (imc < 18.5 ? 'bajo' : imc < 25 ? 'normal' : imc < 30 ? 'sobrepeso' : 'obesidad') : '';
+  // los kilos que faltan o sobran para llegar al peso normal (IMC entre 18,5 y 25)
+  const kgImc = i => Math.ceil(Math.abs(pesoUlt.peso - i * (s.altura / 100) ** 2) * 10) / 10;
+  const kgTexto = imc ? (imc >= 25 ? ` (+${String(kgImc(25)).replace('.', ',')} kg)` : imc < 18.5 ? ` (−${String(kgImc(18.5)).replace('.', ',')} kg)` : '') : '';
+  const imcTexto = imc ? (imc < 18.5 ? 'bajo' : imc < 25 ? 'normal' : imc < 30 ? 'sobrepeso' : 'obesidad') + kgTexto : '';
   const dato = (t, v) => v ? `<p><span>${t}</span><b>${esc(v)}</b></p>` : '';
   const resumen = `<div class="resumen salud-resumen">` +
     dato('Edad', edad ? edad + ' años' : '') + dato('Altura', s.altura ? s.altura + ' cm' : '') + dato('Peso', pesoUlt ? String(pesoUlt.peso).replace('.', ',') + ' kg · ' + dia(pesoUlt.fecha) : '') +
@@ -1016,15 +1019,21 @@ const avisosEstudio = e => [...(e.valores || []).filter(fueraRango).map(v => `${
 const numEst = v => typeof v === 'number' ? String(v).replace('.', ',') : v;
 // Lo que hay que mirar: los avisos del estudio más nuevo de cada tipo (los viejos ya quedaron atrás).
 function ultimosConAviso() {
+  // Análisis: solo los de la fecha más nueva (lo de antes ya quedó viejo, aunque ese análisis no se haya repetido).
+  // Imágenes (los que traen informe: ecocardiograma, ecodoppler…): el último de cada uno.
+  const todos = itemsSalud('estudios'), ultAnalisis = todos.filter(e => !e.informe).reduce((m, e) => e.fecha > m ? e.fecha : m, '');
   const visto = new Set(), r = [];
-  for (const e of itemsSalud('estudios')) { if (visto.has(e.nombre)) continue; visto.add(e.nombre); const a = avisosEstudio(e); if (a.length) r.push([e, a]); }
+  for (const e of todos) {
+    if (e.informe ? visto.has(e.nombre) : e.fecha !== ultAnalisis) continue;
+    visto.add(e.nombre); const a = avisosEstudio(e); if (a.length) r.push([e, a]);
+  }
   return r;
 }
 function vistaEstudios() {
   const l = itemsSalud('estudios'), avisos = ultimosConAviso();
   const mes = f => new Intl.DateTimeFormat('es-UY', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(f + 'T12:00Z'));
   const grupos = []; for (const e of l) { const m = mes(e.fecha); const g = grupos.find(x => x[0] === m); g ? g[1].push(e) : grupos.push([m, [e]]); }
-  return (avisos.length ? `<div class="alerta-salud"><b>⚠ Para mirar con tu médico</b><small>Lo último de cada estudio que salió fuera de lo normal</small>` +
+  return (avisos.length ? `<div class="alerta-salud"><b>⚠ Para mirar con tu médico</b><small>De tus estudios más nuevos, lo que salió fuera de lo normal</small>` +
       avisos.map(([e, a]) => `<button data-estudio="${esc(e.id)}"><span>${esc(e.nombre)} · ${dia(e.fecha)}</span>${a.map(t => `<i>${esc(t)}</i>`).join('')}</button>`).join('') + '</div>' : '') +
     (l.length ? grupos.map(([m, es]) => `<h2>${esc(m)}</h2>` + es.map(e => {
       const a = avisosEstudio(e), n = (e.valores || []).length;
