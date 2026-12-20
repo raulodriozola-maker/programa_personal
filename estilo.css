@@ -285,3 +285,14 @@ body[data-pantalla="ejercicios"] .filtro input:checked + span { background: var(
 .forma-gasto form button { flex: none; padding: 0 16px; border: 0; border-radius: 12px; background: var(--t); color: var(--sobre); font: inherit; font-weight: 700; }
 .forma-gasto .globo { margin: 10px 0 0; max-width: none; }
 .forma-gasto:active:not(div) { transform: scale(.98); }
+/* Foto del plato: tira verde y la lista para revisar lo que vio el asistente */
+.foto-plato { margin: 12px 0 0; }
+.plato-foto { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--linea); margin: 0; }
+.plato-foto input[type=checkbox] { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--c-kcal); }
+.plato-foto span { flex: 1; min-width: 0; }
+.plato-foto b { display: block; font-size: 16px; }
+.plato-foto small { color: var(--suave); font-size: 13px; }
+.plato-foto input[type=number] { flex: none; width: 76px; margin: 0; text-align: right; }
+.plato-foto em { font-style: normal; color: var(--suave); font-size: 13px; }
+.kcal-foto { margin: 12px 0 4px; font-size: 17px; }
+.kcal-foto b { font-size: 22px; color: var(--c-kcal); }

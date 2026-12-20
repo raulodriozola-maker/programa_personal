@@ -764,6 +764,7 @@ function vistaAlimentacion() {
     `<div class="kcal-dia${pct > 1 ? ' pasado' : ''}"><small>${diaKcal === hoy() ? 'Hoy llevás' : 'Ese día comiste'}</small><b>${kcal(total)} <span>de ${kcal(lim)} kcal</span></b>` +
     `<i class="barra${pct > 1 ? ' pasado' : pct > .85 ? ' cerca' : ''}"><b style="width:${Math.min(100, Math.max(total ? 2 : 0, Math.round(pct * 100)))}%"></b></i>` +
     `<p>${total > lim ? `Te pasaste ${kcal(total - lim)} kcal` : `${diaKcal === hoy() ? 'Te quedan' : 'Sobraron'} ${kcal(lim - total)} kcal`}</p></div>` +
+    `<label class="forma-gasto foto-plato" style="--t:var(--c-kcal)"><span>📷</span><b>Foto del plato</b><small>El asistente calcula las calorías</small><input id="foto-comida" type="file" accept="image/*" hidden></label>` +
     (porMomento || '<p class="vacio">No hay nada anotado este día. Tocá + o decile al asistente «estoy comiendo…».</p>') +
     `<a class="boton-cat" href="#tabla_kcal"><b>Tabla de calorías</b><span>${(D.alimentos || []).length} alimentos</span></a>` +
     `<div class="atajos"><a class="exportar" href="#asistente">🍽️ Contarle al asistente</a><button class="exportar" id="limite">Límite: ${kcal(lim)} kcal</button></div>` +
@@ -793,6 +794,36 @@ function nuevaComida() {
     }, 'si']]);
   dlg.querySelector('form').dataset.calcular = '1';
 }
+// Foto del plato: el asistente dice qué hay y cuántas calorías; se revisa (tildar, cambiar números) y se guarda cada cosa como comida estimada. La foto no se guarda.
+async function comidaDesdeFoto(archivo) {
+  dialogo('Mirando el plato…', '<p>Un momento, estoy calculando las calorías.</p>', []);
+  let r;
+  try {
+    if (PRUEBA) r = await new Promise(ok => setTimeout(() => ok({ platos: [{ comida: 'milanesa de carne', cantidad: '1 grande', kcal: 520 }, { comida: 'puré de papa', cantidad: '1 porción', kcal: 210 }, { comida: 'ensalada de tomate', cantidad: '1 porción chica', kcal: 40 }], nota: 'Inventado: en el modo de prueba no se mira la foto.' }), 900));
+    else {
+      const imagen = await achicarFoto(archivo);
+      if (Date.now() > ses.vence) await auth('refresh_token', { refresh_token: ses.refresh });
+      const res = await fetch(`${C.url}/functions/v1/bot?leer=comida`, { method: 'POST', headers: { apikey: C.anon, Authorization: 'Bearer ' + ses.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ imagen }) });
+      r = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(r.error || 'No se pudo mirar la foto (' + res.status + ').');
+    }
+  } catch (x) {
+    dlg.close();
+    return dialogo('No se pudo calcular', `<p class="alerta">${esc(x.message || 'Probá de nuevo.')}</p><p>Podés cargarlo a mano con el botón +.</p>`, []);
+  }
+  dlg.close();
+  const filas = r.platos.map((p, i) => `<label class="plato-foto"><input type="checkbox" name="usar${i}" checked><span><b>${esc(p.comida)}</b><small>${esc(p.cantidad)}</small></span><input name="kcal${i}" type="number" min="0" step="1" inputmode="numeric" value="${p.kcal}" aria-label="Calorías de ${esc(p.comida)}"><em>kcal</em></label>`).join('');
+  dialogo('Revisá y guardá', `<div id="platos-foto">${filas}</div><p class="kcal-foto">Total: <b id="total-foto">${kcal(r.total)}</b> kcal</p>` + (r.nota ? `<p class="sub">${esc(r.nota)}</p>` : '') +
+    MOMENTO(diaKcal === hoy() ? momentoAhora() : 'almuerzo') + campo('fecha', 'Día', `type="date" value="${diaKcal}" max="${hoy()}" required`),
+    [['Guardar', async f => {
+      const elegidos = r.platos.map((p, i) => ({ ...p, kcal: Math.round(Number(f['kcal' + i]) || 0) })).filter((p, i) => f['usar' + i]);
+      if (!elegidos.length) throw new Error('Tildá al menos una cosa.');
+      for (const p of elegidos) await db.ins('comidas', { fecha: f.fecha, momento: f.momento, comida: p.comida, cantidad: p.cantidad || null, kcal: p.kcal, estimado: true });
+    }, 'si']]);
+  dlg.querySelector('form').dataset.fotoComida = '1';
+  totalFoto();
+}
+const totalFoto = () => { let t = 0; dlg.querySelectorAll('.plato-foto').forEach(l => { if (l.querySelector('[type=checkbox]').checked) t += Number(l.querySelector('[type=number]').value) || 0; }); $('#total-foto').textContent = kcal(t); };
 function calcularKcal() {
   const q = n => dlg.querySelector(`[name="${n}"]`), a = (D.alimentos || []).find(x => llanoKcal(x.nombre) === llanoKcal(q('comida').value));
   $('#porcion-k').textContent = a ? 'Porción: ' + a.porcion + ' · ' + kcal(a.kcal) + ' kcal' : '';
@@ -1210,7 +1241,7 @@ function editarPrestamo(p, q) {
 // ---------- Eventos ----------
 // "Otra…" en un desplegable muestra el casillero para escribir la nueva opción.
 // Comida nueva: al elegir de la tabla o cambiar la cantidad, las calorías se calculan solas.
-dlg.addEventListener('input', e => { if (e.target.form?.dataset.calcular && ['comida', 'cant'].includes(e.target.name)) calcularKcal(); });
+dlg.addEventListener('input', e => { if (e.target.form?.dataset.calcular && ['comida', 'cant'].includes(e.target.name)) calcularKcal(); if (e.target.form?.dataset.fotoComida && e.target.closest('.plato-foto')) totalFoto(); });
 dlg.addEventListener('change', e => {
   const n = e.target.dataset && e.target.dataset.otra;
   if (!n) return;
@@ -1226,7 +1257,7 @@ $('#irinicio').onclick = () => { location.hash = 'inicio'; };
 $('#salir').onclick = () => pantallaClave();
 main.addEventListener('submit', e => { if (e.target.id === 'decir-gasto') { e.preventDefault(); return anotarGastoHablado(e.target.gasto.value); } if (e.target.id === 'decir') { e.preventDefault(); enviar(e.target.mensaje.value).catch(fallo); } });
 main.addEventListener('click', e => { const av = e.target.closest('[data-avisos]'); if (av) return avisosMails(av.dataset.avisos, av); const ej = e.target.closest('[data-ejemplo]'); if (ej) return enviar(ej.dataset.ejemplo).catch(fallo); const es = e.target.closest('[data-escribir]'); if (es) { const i = main.querySelector('[name=mensaje]'); i.value = es.dataset.escribir; i.focus(); return; } if (e.target.closest('[data-nueva]')) { charla = []; return pintar().catch(fallo); } if (e.target.closest('#mic')) return microfono().catch(fallo); if (e.target.closest('#exportar')) return exportarResumen(); const ad = e.target.closest('#actualizar-dolar'); if (ad) { ad.disabled = true; ad.textContent = 'Actualizando…'; return traerHistoria(true); } const cm = e.target.closest('[data-comida]'); if (cm) return editarComida(D.comidas.find(c => c.id === cm.dataset.comida)); const al = e.target.closest('[data-alimento]'); if (al) return formAlimento(D.alimentos.find(a => a.id === al.dataset.alimento)); const dk = e.target.closest('[data-dia-kcal]'); if (dk) { diaKcal = dk.dataset.diaKcal; window.scrollTo(0, 0); return pintar().catch(fallo); } if (e.target.closest('#limite')) return cambiarLimite(); if (e.target.closest('#armar-rutina')) return pedirRutina(); if (e.target.closest('#gasto-mano')) return nuevoGasto(); const pg = e.target.closest('[data-pago]'); if (pg) return anotarPago(pg.dataset.pago); const cb = e.target.closest('[data-cat]'); if (cb) { catSel = cb.dataset.cat; location.hash = 'categoria'; return; } const f = e.target.closest('.fila'); if (f?.dataset.id) detalle(f.dataset.id); });
-main.addEventListener('change', e => { if (e.target.id === 'foto' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; gastoDesdeFoto(f); } });
+main.addEventListener('change', e => { if (e.target.id === 'foto' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; gastoDesdeFoto(f); } if (e.target.id === 'foto-comida' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; comidaDesdeFoto(f); } });
 for (const tipo of ['pointerdown', 'pointermove']) main.addEventListener(tipo, e => { if (e.target.closest('#graf-dolar')) verDiaDolar(e); });
 main.addEventListener('input', e => { if (e.target.id === 'q') { consulta = e.target.value; $('#resultados').innerHTML = resultadosBusqueda(); } if (e.target.id === 'qk') { consultaKcal = e.target.value; $('#res-kcal').innerHTML = resultadosKcal(); } });
 main.addEventListener('change', e => {
