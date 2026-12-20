@@ -637,11 +637,47 @@ function vistaAsistente() {
     : `<div class="ia-fila">${AVATAR}<p class="globo${m.error ? ' alerta' : ''}">${esc(m.content)}</p></div>`;
   const pensando = esperando ? `<div class="ia-fila">${AVATAR}<p class="globo pensando" aria-label="Pensando"><i></i><i></i><i></i></p></div>` : '';
   const chips = charla.length ? `<div class="ia-chips"><button type="button" data-nueva${esperando ? ' disabled' : ''}>＋ Nueva charla</button>` + ATAJOS.slice(0, 2).map(([i, t, q, modo]) => modo === 'ir' ? `<a href="${q}">${i} ${esc(t)}</a>` : `<button type="button" data-ejemplo="${esc(q)}"${esperando ? ' disabled' : ''}>${i} ${esc(t)}</button>`).join('') + '</div>' : '';
-  return (charla.length ? '' : portada) +
+  return (charla.length ? '' : portada + `<div id="mails-nuevos">${cajaMails()}</div>`) +
     `<div id="charla" aria-live="polite">${charla.map(globo).join('')}${pensando}</div>` +
     `<div id="pie">${chips}<form id="decir"><input name="mensaje" autocomplete="off" maxlength="2000" placeholder="${grabador ? 'Te escucho… tocá ⏹ al terminar' : 'Escribile a tu asistente…'}" aria-label="Mensaje" required>` +
     `<button type="button" id="mic" class="${grabador ? 'grabando' : ''}" aria-label="${grabador ? 'Terminar de hablar' : 'Hablar'}"${esperando ? ' disabled' : ''}>${grabador ? '⏹' : '🎤'}</button>` +
     `<button id="enviar" aria-label="Enviar"${esperando ? ' disabled' : ''}>➤</button></form></div>`;
+}
+// ---------- Mails sin leer: aparecen solos en el Asistente; al tildar uno se marca como leído en Gmail ----------
+let mailsDatos = null, mailsError = '', mailsPedidos = 0, guardandoMail = Promise.resolve();
+const MAILS_PRUEBA = [
+  { id: 'a1b2c3d4e5', de: 'Banco Inventado <avisos@banco.com>', asunto: 'Tu resumen de cuenta de diciembre', texto: 'Ya está disponible el resumen de tu tarjeta…', recibido: '' },
+  { id: 'b2c3d4e5f6', de: 'Ana <ana@correo.com>', asunto: 'Cumple del sábado', texto: 'Hola! Te confirmo que es a las 20 en casa…', recibido: '' },
+  { id: 'c3d4e5f6a7', de: 'Mutualista Inventada <no-responder@mutual.com>', asunto: 'Recordatorio de consulta', texto: 'Le recordamos su consulta del martes 22 a las 10:30…', recibido: '' },
+];
+const nombreMail = de => String(de || '').replace(/\s*<[^>]*>\s*$/, '').replace(/^"|"$/g, '') || String(de || '');
+const cuandoMail = r => !r ? '' : r.slice(0, 10) === hoy() ? r.slice(11, 16) : dia(r.slice(0, 10)).slice(0, 5);
+function cajaMails() {
+  if (mailsError) return `<p class="sub nota">📧 ${esc(mailsError)}</p>`;
+  if (!mailsDatos) return '<p class="sub nota">📧 Mirando si tenés mails nuevos…</p>';
+  if (!mailsDatos.length) return '<p class="sub nota">📧 No tenés mails sin leer.</p>';
+  return `<div class="mails-nuevos"><div class="mails-tit"><b>📧 Mails sin leer</b><span>${mailsDatos.length}</span></div>` +
+    mailsDatos.map((m, i) => `<label class="mail"><input type="checkbox" data-mail="${i}" aria-label="Marcar como leído"><span><b>${esc(nombreMail(m.de))}</b><em>${esc(m.asunto || '(sin asunto)')}</em>${m.texto ? `<small>${esc(m.texto)}</small>` : ''}</span><i>${esc(cuandoMail(m.recibido))}</i></label>`).join('') +
+    '<p class="sub">Tildalo cuando lo leas: se marca como leído en Gmail y sale de acá.</p></div>';
+}
+const pintarMails = () => { const el = $('#mails-nuevos'); if (el && tab === 'asistente') el.innerHTML = cajaMails(); };
+async function traerMails() {
+  if (Date.now() - mailsPedidos < 20000) return pintarMails();
+  mailsPedidos = Date.now();
+  try {
+    mailsDatos = PRUEBA ? MAILS_PRUEBA.map((m, i) => ({ ...m, recibido: hoy() + ' ' + ['09:12', '11:40', '13:05'][i] })) : (await pedirAsistente({}, 'mails')).mails || [];
+    mailsError = '';
+  } catch (x) { mailsError = x.message || 'No pude mirar los mails.'; mailsPedidos = 0; }
+  pintarMails();
+}
+// Se marca de a uno, en orden. Si falla, el mail vuelve a la lista.
+function marcarMail(i) {
+  const m = mailsDatos?.[i]; if (!m) return;
+  mailsDatos = mailsDatos.filter(x => x !== m); pintarMails();
+  guardandoMail = guardandoMail.then(async () => {
+    try { if (!PRUEBA) await pedirAsistente({ leido: m.id }, 'mails'); }
+    catch (x) { mailsDatos = [m, ...mailsDatos]; pintarMails(); alert(x.message || 'No se pudo marcar como leído. Probá de nuevo.'); }
+  });
 }
 async function pedirAsistente(cuerpo, que = 'charlar') {
   if (Date.now() > ses.vence) await auth('refresh_token', { refresh_token: ses.refresh });
@@ -1460,6 +1496,7 @@ async function pintar() {
   if (tab === 'inicio') { traerCambio(); pintarAvisosMails(); }
   if (tab === 'dolar') traerHistoria();
   if (tab === 'agenda') traerAgenda();
+  if (tab === 'asistente') traerMails();
   document.body.dataset.pantalla = tab;
   $('#titulo').textContent = tab === 'categoria' ? catSel.split('|')[0] : PANTALLAS[tab];
   $('#volver').hidden = tab === 'inicio';
@@ -1822,6 +1859,7 @@ for (const tipo of ['pointerdown', 'pointermove']) main.addEventListener(tipo, e
 main.addEventListener('input', e => { if (e.target.id === 'q') { consulta = e.target.value; $('#resultados').innerHTML = resultadosBusqueda(); } if (e.target.id === 'qk') { consultaKcal = e.target.value; $('#res-kcal').innerHTML = resultadosKcal(); } });
 main.addEventListener('change', e => {
   if (e.target.dataset.cita) return marcarCita(agendaDatos.eventos[e.target.dataset.cita], e.target.checked);
+  if (e.target.dataset.mail && e.target.checked) return marcarMail(Number(e.target.dataset.mail));
   if (e.target.dataset.ej) {
     // la misma rutina otro día empieza de cero (lo tildado ayer ya quedó anotado en ayer)
     if (rutina.dia !== hoy()) { rutina.ejercicios.forEach(x => { x.hecho = false; }); rutina.dia = hoy(); }
