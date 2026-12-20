@@ -279,9 +279,8 @@ const VISTAS = {
   ingresar() {
     const pendientes = D.facturas.filter(f => f.estado === 'confirmar' || (!f.pagada && f.estado !== 'descartada')).length;
     return `<label class="forma-gasto" style="--t:var(--c-ing)"><span>📷</span><b>Foto de la factura o ticket</b><small>El asistente lee monto, comercio y fecha</small><input id="foto" type="file" accept="image/*" hidden></label>` +
-      `<div class="forma-gasto" style="--t:var(--acento)"><span>💬</span><b>Contáselo al asistente</b><small>O mandale un audio por Telegram</small>` +
-      `<form id="decir-gasto"><input name="gasto" autocomplete="off" maxlength="300" placeholder="Ej.: gasté 350 en la panadería" aria-label="Qué gastaste" required${esperandoGasto ? ' disabled' : ''}><button${esperandoGasto ? ' disabled' : ''}>${esperandoGasto ? '…' : 'Anotar'}</button></form>` +
-      (respuestaGasto ? `<p class="globo${respuestaGasto.error ? ' alerta' : ''}">${esc(respuestaGasto.texto)}</p>` : '') + '</div>' +
+      `<div class="forma-gasto" style="--t:var(--acento)"><span>💬</span><b>Contáselo al asistente</b><small>Escribilo o tocá 🎤 y decilo</small>` +
+      cajaHablar('gasto', 'Ej.: gasté 350 en la panadería', 'Qué gastaste') + '</div>' +
       `<a class="forma-gasto" href="#facturas" style="--t:var(--c-fact)"><span>📧</span><b>Solas por mail</b><small>UTE, Antel, OSE… entran en Facturas; al pagarlas pasan a Gastos${pendientes ? ' · ' + pendientes + ' sin pagar' : ''}</small></a>` +
       `<button class="forma-gasto" id="gasto-mano" style="--t:var(--c-debo)"><span>✍️</span><b>Cargarlo a mano</b><small>Monto, categoría y fecha</small></button>`;
   },  avisos() {
@@ -610,8 +609,6 @@ let charla = [], esperando = false;
 const ATAJOS = [
   ['📧', 'Mis mails', '¿Qué mails importantes tengo?'],
   ['📅', 'Mi día', '#agenda', 'ir'], // abre la agenda (la misma pantalla que antes estaba en el inicio)
-  ['🍽️', 'Estoy comiendo…', 'Estoy comiendo ', 'escribir'],
-  ['🔥', 'Calorías de hoy', '¿Cuántas calorías llevo hoy?'],
 ];
 const AVATAR = '<span class="ia-avatar" aria-hidden="true">✦</span>';
 function vistaAsistente() {
@@ -764,10 +761,12 @@ function vistaAlimentacion() {
     `<div class="kcal-dia${pct > 1 ? ' pasado' : ''}"><small>${diaKcal === hoy() ? 'Hoy llevás' : 'Ese día comiste'}</small><b>${kcal(total)} <span>de ${kcal(lim)} kcal</span></b>` +
     `<i class="barra${pct > 1 ? ' pasado' : pct > .85 ? ' cerca' : ''}"><b style="width:${Math.min(100, Math.max(total ? 2 : 0, Math.round(pct * 100)))}%"></b></i>` +
     `<p>${total > lim ? `Te pasaste ${kcal(total - lim)} kcal` : `${diaKcal === hoy() ? 'Te quedan' : 'Sobraron'} ${kcal(lim - total)} kcal`}</p></div>` +
-    `<label class="forma-gasto foto-plato" style="--t:var(--c-kcal)"><span>📷</span><b>Foto del plato</b><small>El asistente calcula las calorías</small><input id="foto-comida" type="file" accept="image/*" hidden></label>` +
-    (porMomento || '<p class="vacio">No hay nada anotado este día. Tocá + o decile al asistente «estoy comiendo…».</p>') +
+    `<div class="forma-gasto foto-plato" style="--t:var(--c-kcal)"><span>💬</span><b>¿Qué estás comiendo?</b><small>Escribilo o tocá 🎤 y decilo</small>` +
+    cajaHablar('comida', 'Ej.: una milanesa con puré', 'Qué estás comiendo') + '</div>' +
+    `<label class="forma-gasto" style="--t:var(--c-kcal)"><span>📷</span><b>Foto del plato</b><small>El asistente calcula las calorías</small><input id="foto-comida" type="file" accept="image/*" hidden></label>` +
+    (porMomento || '<p class="vacio">No hay nada anotado este día. Contale arriba qué comiste, sacale una foto o tocá +.</p>') +
     `<a class="boton-cat" href="#tabla_kcal"><b>Tabla de calorías</b><span>${(D.alimentos || []).length} alimentos</span></a>` +
-    `<div class="atajos"><a class="exportar" href="#asistente">🍽️ Contarle al asistente</a><button class="exportar" id="limite">Límite: ${kcal(lim)} kcal</button></div>` +
+    `<div class="atajos"><button class="exportar" id="limite">Límite diario: ${kcal(lim)} kcal</button></div>` +
     (semana.length ? '<h2>Días anteriores</h2>' + semana.map(([f, t]) => `<button class="fila" data-dia-kcal="${f}"><span>${dia(f)}<span class="sub">${hace(f)}</span></span><span class="${t > lim ? 'alerta' : ''}">${kcal(t)}<span class="sub">kcal</span></span></button>`).join('') : '');
 }
 function resultadosKcal() {
@@ -886,15 +885,58 @@ async function pedirRutina() {
   if (rutina && !rutinaError) $('#rutina')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-// Ingresar gasto contándoselo al asistente: va como un mensaje suelto (sin la charla del Asistente) y se muestra la respuesta acá mismo.
-let esperandoGasto = false, respuestaGasto = null;
-async function anotarGastoHablado(texto) {
-  if (esperandoGasto || !texto.trim()) return;
-  esperandoGasto = true; respuestaGasto = null; if (tab === 'ingresar') main.innerHTML = VISTAS.ingresar();
-  try { respuestaGasto = { texto: (await preguntar(texto.trim(), [])).texto }; agendaPedida = 0; }
-  catch (x) { respuestaGasto = { texto: x.message || 'No pude anotarlo. Probá de nuevo.', error: true }; }
-  esperandoGasto = false;
-  if (tab === 'ingresar') await pintar().catch(fallo); // trae lo anotado (el gasto nuevo aparece en Gastos y en Avisos)
+// Contarle algo al asistente sin salir de la pantalla (Ingresar gasto y Alimentación), escrito o hablado.
+// Va como un mensaje suelto (sin la charla del Asistente) y la respuesta se muestra ahí mismo.
+const HABLADO = {
+  gasto: { pantalla: 'ingresar', esperando: false, respuesta: null, escuchando: false },
+  comida: { pantalla: 'alimentacion', esperando: false, respuesta: null, escuchando: false },
+};
+const pintarHablado = q => { if (tab === HABLADO[q].pantalla) main.innerHTML = (PRUEBA ? '<div class="prueba">MODO DE PRUEBA: datos inventados, no se guardan.</div>' : '') + VISTAS[tab](); };
+function cajaHablar(q, ejemplo, etiqueta) {
+  const h = HABLADO[q], ocupado = h.esperando || h.escuchando;
+  return `<form class="decir-aca" data-hablar="${q}"><input name="dicho" autocomplete="off" maxlength="300" placeholder="${esc(ejemplo)}" aria-label="${esc(etiqueta)}" required${ocupado ? ' disabled' : ''}>` +
+    `<button type="button" class="mic-aca${h.escuchando ? ' grabando' : ''}" data-mic="${q}" aria-label="${h.escuchando ? 'Terminar de hablar' : 'Hablar'}"${h.esperando ? ' disabled' : ''}>${h.escuchando ? '⏹' : '🎤'}</button>` +
+    `<button${ocupado ? ' disabled' : ''}>${h.esperando ? '…' : 'Anotar'}</button></form>` +
+    (h.escuchando ? '<p class="sub">Te escucho… tocá ⏹ al terminar.</p>' : '') +
+    (h.respuesta ? `<p class="globo${h.respuesta.error ? ' alerta' : ''}">${esc(h.respuesta.texto)}</p>` : '');
+}
+async function anotarHablado(q, texto) {
+  const h = HABLADO[q];
+  texto = texto.trim();
+  if (h.esperando || !texto) return;
+  // en Alimentación alcanza con decir el plato: "una milanesa con puré" se entiende como "estoy comiendo…"
+  if (q === 'comida' && !/[?¿]|^(com[ií]|estoy|almorc|desayun|cen[eé]|merend|me com|tom[eé]|anot|borr|cambi|cu[aá]nt)/i.test(texto)) texto = 'Estoy comiendo ' + texto;
+  h.esperando = true; h.respuesta = null; pintarHablado(q);
+  try { h.respuesta = { texto: (await preguntar(texto, [])).texto }; agendaPedida = 0; }
+  catch (x) { h.respuesta = { texto: x.message || 'No pude anotarlo. Probá de nuevo.', error: true }; }
+  h.esperando = false;
+  if (tab === h.pantalla) await pintar().catch(fallo); // trae lo anotado
+}
+// Micrófono de estas pantallas: graba, pasa a texto con el mismo servicio del Asistente y lo anota.
+let grabadorAca = null;
+async function microfonoAca(q) {
+  const h = HABLADO[q];
+  if (grabadorAca) return grabadorAca.stop();
+  try {
+    const flujo = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const g = new MediaRecorder(flujo), partes = [];
+    const tope = setTimeout(() => g.state === 'recording' && g.stop(), 60000);
+    g.ondataavailable = e => partes.push(e.data);
+    g.onstop = async () => {
+      clearTimeout(tope); flujo.getTracks().forEach(t => t.stop()); grabadorAca = null; h.escuchando = false; h.esperando = true; pintarHablado(q);
+      let dicho = '';
+      try {
+        if (PRUEBA) throw new Error('En el modo de prueba no se escucha.');
+        dicho = (await pedirAsistente({ audio: await aWav(new Blob(partes, { type: g.mimeType })) })).escuchado || '';
+        if (!dicho) throw new Error('No se entendió. Probá de nuevo.');
+      } catch (x) { h.respuesta = { texto: x.message || 'No pude escuchar. Probá de nuevo.', error: true }; }
+      h.esperando = false;
+      if (dicho) return anotarHablado(q, dicho);
+      pintarHablado(q);
+    };
+    g.start(); grabadorAca = g; h.escuchando = true; h.respuesta = null;
+  } catch { h.respuesta = { texto: 'No pude usar el micrófono. Dale permiso y probá de nuevo.', error: true }; }
+  pintarHablado(q);
 }
 
 async function pintar() {
@@ -1250,13 +1292,13 @@ dlg.addEventListener('change', e => {
   if (!c.hidden) c.querySelector('input').focus();
 });
 // La pantalla va en la dirección, así el gesto o botón de "atrás" también vuelve.
-window.addEventListener('hashchange', () => { if (grabador) grabador.stop(); if (window.speechSynthesis) speechSynthesis.cancel(); if (!PRUEBA && !ses) return; verPersona = null; avisoDolar = ''; tab = deLaDireccion(); dlg.close(); window.scrollTo(0, 0); pintar().catch(fallo); });
+window.addEventListener('hashchange', () => { if (grabador) grabador.stop(); if (grabadorAca) grabadorAca.stop(); if (window.speechSynthesis) speechSynthesis.cancel(); if (!PRUEBA && !ses) return; verPersona = null; avisoDolar = ''; tab = deLaDireccion(); dlg.close(); window.scrollTo(0, 0); pintar().catch(fallo); });
 $('#volver').onclick = () => { location.hash = ATRAS(tab); };
 $('#mas').onclick = () => NUEVO[tab]();
 $('#irinicio').onclick = () => { location.hash = 'inicio'; };
 $('#salir').onclick = () => pantallaClave();
-main.addEventListener('submit', e => { if (e.target.id === 'decir-gasto') { e.preventDefault(); return anotarGastoHablado(e.target.gasto.value); } if (e.target.id === 'decir') { e.preventDefault(); enviar(e.target.mensaje.value).catch(fallo); } });
-main.addEventListener('click', e => { const av = e.target.closest('[data-avisos]'); if (av) return avisosMails(av.dataset.avisos, av); const ej = e.target.closest('[data-ejemplo]'); if (ej) return enviar(ej.dataset.ejemplo).catch(fallo); const es = e.target.closest('[data-escribir]'); if (es) { const i = main.querySelector('[name=mensaje]'); i.value = es.dataset.escribir; i.focus(); return; } if (e.target.closest('[data-nueva]')) { charla = []; return pintar().catch(fallo); } if (e.target.closest('#mic')) return microfono().catch(fallo); if (e.target.closest('#exportar')) return exportarResumen(); const ad = e.target.closest('#actualizar-dolar'); if (ad) { ad.disabled = true; ad.textContent = 'Actualizando…'; return traerHistoria(true); } const cm = e.target.closest('[data-comida]'); if (cm) return editarComida(D.comidas.find(c => c.id === cm.dataset.comida)); const al = e.target.closest('[data-alimento]'); if (al) return formAlimento(D.alimentos.find(a => a.id === al.dataset.alimento)); const dk = e.target.closest('[data-dia-kcal]'); if (dk) { diaKcal = dk.dataset.diaKcal; window.scrollTo(0, 0); return pintar().catch(fallo); } if (e.target.closest('#limite')) return cambiarLimite(); if (e.target.closest('#armar-rutina')) return pedirRutina(); if (e.target.closest('#gasto-mano')) return nuevoGasto(); const pg = e.target.closest('[data-pago]'); if (pg) return anotarPago(pg.dataset.pago); const cb = e.target.closest('[data-cat]'); if (cb) { catSel = cb.dataset.cat; location.hash = 'categoria'; return; } const f = e.target.closest('.fila'); if (f?.dataset.id) detalle(f.dataset.id); });
+main.addEventListener('submit', e => { if (e.target.dataset.hablar) { e.preventDefault(); return anotarHablado(e.target.dataset.hablar, e.target.dicho.value); } if (e.target.id === 'decir') { e.preventDefault(); enviar(e.target.mensaje.value).catch(fallo); } });
+main.addEventListener('click', e => { const av = e.target.closest('[data-avisos]'); if (av) return avisosMails(av.dataset.avisos, av); const ej = e.target.closest('[data-ejemplo]'); if (ej) return enviar(ej.dataset.ejemplo).catch(fallo); const es = e.target.closest('[data-escribir]'); if (es) { const i = main.querySelector('[name=mensaje]'); i.value = es.dataset.escribir; i.focus(); return; } if (e.target.closest('[data-nueva]')) { charla = []; return pintar().catch(fallo); } if (e.target.closest('#mic')) return microfono().catch(fallo); if (e.target.closest('#exportar')) return exportarResumen(); const ad = e.target.closest('#actualizar-dolar'); if (ad) { ad.disabled = true; ad.textContent = 'Actualizando…'; return traerHistoria(true); } const cm = e.target.closest('[data-comida]'); if (cm) return editarComida(D.comidas.find(c => c.id === cm.dataset.comida)); const al = e.target.closest('[data-alimento]'); if (al) return formAlimento(D.alimentos.find(a => a.id === al.dataset.alimento)); const dk = e.target.closest('[data-dia-kcal]'); if (dk) { diaKcal = dk.dataset.diaKcal; window.scrollTo(0, 0); return pintar().catch(fallo); } if (e.target.closest('#limite')) return cambiarLimite(); if (e.target.closest('#armar-rutina')) return pedirRutina(); if (e.target.closest('#gasto-mano')) return nuevoGasto(); const mc = e.target.closest('[data-mic]'); if (mc) return microfonoAca(mc.dataset.mic); const pg = e.target.closest('[data-pago]'); if (pg) return anotarPago(pg.dataset.pago); const cb = e.target.closest('[data-cat]'); if (cb) { catSel = cb.dataset.cat; location.hash = 'categoria'; return; } const f = e.target.closest('.fila'); if (f?.dataset.id) detalle(f.dataset.id); });
 main.addEventListener('change', e => { if (e.target.id === 'foto' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; gastoDesdeFoto(f); } if (e.target.id === 'foto-comida' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; comidaDesdeFoto(f); } });
 for (const tipo of ['pointerdown', 'pointermove']) main.addEventListener(tipo, e => { if (e.target.closest('#graf-dolar')) verDiaDolar(e); });
 main.addEventListener('input', e => { if (e.target.id === 'q') { consulta = e.target.value; $('#resultados').innerHTML = resultadosBusqueda(); } if (e.target.id === 'qk') { consultaKcal = e.target.value; $('#res-kcal').innerHTML = resultadosKcal(); } });
@@ -1286,7 +1328,7 @@ async function buscarVersion() {
     const r = await fetch(location.pathname, { cache: 'reload' });
     const nueva = r.ok && ((await r.text()).match(/app\.js\?v=(\d+)/) || [])[1];
     if (!nueva || nueva === VERSION || sessionStorage.getItem('recargada') === nueva) return;
-    if (dlg.open || grabador || esperando || rutinaPedida || charla.length || [...main.querySelectorAll('input[name=mensaje], .entrar input')].some(i => i.value)) return;
+    if (dlg.open || grabador || grabadorAca || esperando || rutinaPedida || Object.values(HABLADO).some(h => h.esperando) || charla.length || [...main.querySelectorAll('input[name=mensaje], .entrar input')].some(i => i.value)) return;
     sessionStorage.setItem('recargada', nueva);
     location.reload();
   } catch { /* sin internet: sigue con la que tiene */ }

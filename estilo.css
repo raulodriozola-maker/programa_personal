@@ -296,3 +296,7 @@ body[data-pantalla="ejercicios"] .filtro input:checked + span { background: var(
 .plato-foto em { font-style: normal; color: var(--suave); font-size: 13px; }
 .kcal-foto { margin: 12px 0 4px; font-size: 17px; }
 .kcal-foto b { font-size: 22px; color: var(--c-kcal); }
+/* Contarle al asistente sin salir de la pantalla: micrófono al lado del cuadro */
+.forma-gasto form .mic-aca { padding: 0 12px; background: var(--caja); color: var(--texto); border: 1px solid var(--linea); font-size: 20px; }
+.forma-gasto form .mic-aca.grabando { background: var(--alerta); border-color: var(--alerta); color: #fff; }
+.forma-gasto > p.sub { grid-column: 1 / -1; margin: 6px 0 0; }
