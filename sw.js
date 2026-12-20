@@ -6,7 +6,7 @@ self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('push', e => {
   let a = {};
   try { a = e.data ? e.data.json() : {}; } catch { a = { texto: e.data && e.data.text() }; }
-  e.waitUntil(self.registration.showNotification(a.titulo || 'Asistente IA', {
+  e.waitUntil(self.registration.showNotification(a.titulo || 'Asistente personal', {
     body: a.texto || '', icon: 'icono-192.png', badge: 'icono-192.png', tag: 'mails', renotify: true,
     data: { url: a.url || '#inicio' },
   }));

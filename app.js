@@ -55,6 +55,9 @@ function datosDePrueba() {
     pagos: [{ id: 'g1', prestamo_id: 'l1', monto: 1500, fecha: antes(20) }],
     gastos: [{ id: 'a1', fecha: h, monto: 350, moneda: 'UYU', categoria: 'panadería' }, { id: 'a2', fecha: h, monto: 2480, moneda: 'UYU', categoria: 'supermercado' }, { id: 'a3', fecha: h, monto: 40, moneda: 'USD', categoria: 'ferretería', propiedad: 'san_luis' }],
     recurrentes: [{ id: 'r1', categoria: 'internet', monto: 1200, moneda: 'UYU', propiedad: 'casa', dia: 1, ultimo: mesAnterior(h.slice(0, 7)) }],
+    alimentos: [['milanesa de carne', '1 unidad (150 g)', 400], ['puré de papa', '1 porción (200 g)', 210], ['pan flauta', '1 flauta (250 g)', 690], ['café con leche', '1 taza (200 ml)', 100], ['manzana', '1 unidad', 80], ['asado de tira', '1 porción (250 g)', 750]].map(([nombre, porcion, kcal], i) => ({ id: 'k' + i, nombre, porcion, kcal })),
+    comidas: [{ id: 'c1', fecha: h, momento: 'desayuno', comida: 'café con leche', cantidad: '1 taza', kcal: 100 }, { id: 'c2', fecha: h, momento: 'almuerzo', comida: 'milanesa de carne con puré', cantidad: '1 plato', kcal: 610 }, { id: 'c3', fecha: antes(1), momento: 'cena', comida: 'asado de tira', cantidad: '2 porciones', kcal: 1500 }, { id: 'c4', fecha: antes(1), momento: 'almuerzo', comida: 'tallarines con salsa', cantidad: '1 plato', kcal: 650, estimado: true }],
+    ajustes: [{ id: 'j1', clave: 'limite_kcal', valor: '2000' }],
     facturas: [{ id: 'f1', empresa: 'UTE', propiedad: 'san_luis', monto: 1890, moneda: 'UYU', vence: antes(2), pagada: false }, { id: 'f2', empresa: 'Antel', propiedad: 'casa', monto: 1450, moneda: 'UYU', vence: antes(-9), pagada: false }, { id: 'f3', empresa: 'UTE', cuenta: '0000000000', estado: 'confirmar', monto: 990, moneda: 'UYU', vence: antes(-5), pagada: false }],
   };
   let n = 0;
@@ -72,9 +75,9 @@ function datosDePrueba() {
 const db = PRUEBA ? datosDePrueba() : remoto;
 
 // ---------- Pantallas ----------
-const PANTALLAS = { inicio: 'Asistente IA', gastos: 'Gastos', me_deben: 'Me deben', debo: 'Debo yo', facturas: 'Facturas', avisos: 'Avisos', repetidos: 'Se repiten cada mes', graficos: 'Gráficos', buscar: 'Buscar', categorias: 'Categorías', categoria: 'Categoría', dolar: 'Dólar', asistente: 'Asistente', agenda: 'Agenda' };
+const PANTALLAS = { inicio: 'Asistente personal', gastos: 'Gastos', me_deben: 'Me deben', debo: 'Debo yo', facturas: 'Facturas', avisos: 'Avisos', repetidos: 'Se repiten cada mes', graficos: 'Gráficos', buscar: 'Buscar', categorias: 'Categorías', categoria: 'Categoría', dolar: 'Dólar', asistente: 'Asistente', agenda: 'Mi día', alimentacion: 'Alimentación', tabla_kcal: 'Tabla de calorías', ejercicios: 'Ejercicios', economia: 'Mi economía', ingresar: 'Ingresar gasto' };
 const SUBPANTALLAS = ['repetidos', 'graficos', 'categorias', 'categoria', 'buscar'];
-const ATRAS = tab => tab === 'categoria' ? 'categorias' : SUBPANTALLAS.includes(tab) ? 'gastos' : 'inicio'; // cuelgan de Gastos: el "volver" va a Gastos
+const ATRAS = tab => tab === 'categoria' ? 'categorias' : tab === 'tabla_kcal' ? 'alimentacion' : tab === 'agenda' ? 'asistente' : SUBPANTALLAS.includes(tab) ? 'gastos' : ['gastos', 'me_deben', 'debo', 'facturas', 'dolar', 'ingresar'].includes(tab) ? 'economia' : 'inicio'; // cuelgan de Gastos: el "volver" va a Gastos
 const deLaDireccion = () => { const h = location.hash.slice(1); return Object.hasOwn(PANTALLAS, h) && !(h === 'categoria' && !catSel) ? h : 'inicio'; };
 let catSel = null, tab = deLaDireccion(), mes = hoy().slice(0, 7), casa = '', D = {};
 const fila = (id, izq, sub, der, extra = '', clase = '') => `<button class="fila" data-id="${esc(id)}"><span>${esc(izq)}<span class="sub">${esc(sub)}</span></span><span class="${clase}">${esc(der)}<span class="sub">${esc(extra)}</span></span></button>`;
@@ -97,6 +100,9 @@ const ICONOS = {
   calendario: svg('<rect x="3.500" y="5" width="17" height="15.500" rx="2"/><path d="M3.500 10h17M8 3v4M16 3v4"/>'),
   ok: svg('<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.5"/>'),
   campana: svg('<path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7"/><path d="M10 20a2 2 0 0 0 4 0"/>'),
+  plato: svg('<circle cx="12" cy="13" r="6.500"/><circle cx="12" cy="13" r="3.500"/><path d="M3 4v5a1.500 1.500 0 0 0 1.500 1.500V20M4.500 4v4M21 4c-1.500 1-2 3-2 5h2v11"/>'),
+  recibo_mas: svg('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M12 8v6M9 11h6"/>'),
+  pesa: svg('<path d="M6.500 6.500v11M17.500 6.500v11M3.500 9v6M20.500 9v6M6.500 12h11"/>'),
   duda: svg('<circle cx="12" cy="12" r="9"/><path d="M9.6 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1.1.8-1.1 1.5M12 17h.01"/>'),
 };
 // Lo que pide atención y lo que se cargó desde la última vez que se miraron los avisos (por el bot o el Gmail).
@@ -247,14 +253,37 @@ const VISTAS = {
     const tarjeta = (a, nombre, icono, color, pendiente) => `<a class="tarjeta" href="#${a}" style="--t:${color};--i:${i++}"><span class="icono">${ICONOS[icono]}</span><span class="nombre">${nombre}</span>${estado(pendiente)}</a>`;
     return `<section class="hero"><p class="fecha">${esc(fechaHoy)}</p><p class="cambio" id="cambio">${cambioTexto()}</p><p class="saludo">${hora < 6 ? 'Buenas noches' : hora < 13 ? 'Buenos días' : hora < 20 ? 'Buenas tardes' : 'Buenas noches'}</p></section><div class="tarjetas">` +
       `<a class="tarjeta ancha" href="#asistente" style="--t:var(--acento);--i:${i++}"><span class="icono">${ICONOS.charla}</span><span class="nombre">Asistente</span></a>` +
-      `<a class="tarjeta ancha" href="#agenda" style="--t:var(--c-me);--i:${i++}"><span class="icono">${ICONOS.calendario}</span><span class="nombre">Agenda</span></a>` +
-      tarjeta('gastos', 'Gastos', 'billetera', 'var(--c-gastos)', false) +
-      tarjeta('me_deben', 'Me deben', 'recibo_plata', 'var(--c-me)', abiertos('me_deben').length > 0) +
-      tarjeta('debo', 'Debo yo', 'paga_plata', 'var(--c-debo)', abiertos('debo').length > 0) +
-      tarjeta('facturas', 'Facturas', 'factura', 'var(--c-fact)', vencida) +
+      `<a class="tarjeta ancha" href="#alimentacion" style="--t:var(--c-kcal);--i:${i++}"><span class="icono">${ICONOS.plato}</span><span class="nombre">Alimentación</span>${D.comidas ? estado(kcalDia(hoy()) > limiteKcal()) : ''}</a>` +
+      `<a class="tarjeta ancha" href="#ejercicios" style="--t:var(--c-ej);--i:${i++}"><span class="icono">${ICONOS.pesa}</span><span class="nombre">Ejercicios</span></a>` +
+      // Mi economía junta Gastos, Me deben, Debo yo, Facturas y Dólar: se pone en rojo si algo de adentro está pendiente
+      `<a class="tarjeta ancha" href="#economia" style="--t:var(--c-gastos);--i:${i++}"><span class="icono">${ICONOS.billetera}</span><span class="nombre">Mi economía</span>${estado(vencida || abiertos('me_deben').length > 0 || abiertos('debo').length > 0)}</a>` +
       `<a class="tarjeta ancha" href="#avisos" style="--t:${atrasado ? 'var(--alerta)' : 'var(--ok)'};--i:${i++}"><span class="icono">${hayAvisos ? ICONOS.campana : ICONOS.ok}</span><span class="nombre">Avisos</span>${estado(atrasado)}</a>` +
-      `<a class="tarjeta ancha" href="#dolar" style="--t:var(--c-me);--i:${i++}"><span class="icono">${ICONOS.dolar}</span><span class="nombre">Dólar</span></a>` +
       '</div><div id="avisos-mails" class="avisos-mails"></div>';
+  },
+  economia() {
+    const abiertos = s => D.prestamos.filter(p => p.sentido === s && saldo(p) > 0).length > 0;
+    const vencida = D.facturas.some(f => !f.pagada && f.estado !== 'descartada' && f.vence && f.vence <= hoy());
+    let i = 0;
+    const estado = pendiente => `<span class="estado ${pendiente ? 'rojo' : 'verde'}" role="img" aria-label="${pendiente ? 'pendiente' : 'al día'}"></span>`;
+    // Tiras de colores, una abajo de la otra (como el inicio)
+    const tira = (a, nombre, icono, color, pendiente) => `<a class="tarjeta ancha" href="#${a}" style="--t:${color};--i:${i++}"><span class="icono">${ICONOS[icono]}</span><span class="nombre">${nombre}</span>${pendiente === null ? '' : estado(pendiente)}</a>`;
+    return `<p class="cambio economia-dolar">${cambioTexto()}</p><div class="tarjetas">` +
+      tira('ingresar', 'Ingresar gasto', 'recibo_mas', 'var(--c-ing)', null) +
+      tira('gastos', 'Gastos', 'billetera', 'var(--c-gastos)', false) +
+      tira('facturas', 'Facturas', 'factura', 'var(--c-fact)', vencida) +
+      tira('me_deben', 'Me deben', 'recibo_plata', 'var(--c-me)', abiertos('me_deben')) +
+      tira('debo', 'Debo yo', 'paga_plata', 'var(--c-debo)', abiertos('debo')) +
+      tira('dolar', 'Dólar', 'dolar', 'var(--c-dolar)', null) + '</div>';
+  },
+  // Ingresar gasto: las formas de cargar uno, todas en un lugar (foto, contarle al asistente, mail y a mano).
+  ingresar() {
+    const pendientes = D.facturas.filter(f => f.estado === 'confirmar' || (!f.pagada && f.estado !== 'descartada')).length;
+    return `<label class="forma-gasto" style="--t:var(--c-ing)"><span>📷</span><b>Foto de la factura o ticket</b><small>El asistente lee monto, comercio y fecha</small><input id="foto" type="file" accept="image/*" hidden></label>` +
+      `<div class="forma-gasto" style="--t:var(--acento)"><span>💬</span><b>Contáselo al asistente</b><small>O mandale un audio por Telegram</small>` +
+      `<form id="decir-gasto"><input name="gasto" autocomplete="off" maxlength="300" placeholder="Ej.: gasté 350 en la panadería" aria-label="Qué gastaste" required${esperandoGasto ? ' disabled' : ''}><button${esperandoGasto ? ' disabled' : ''}>${esperandoGasto ? '…' : 'Anotar'}</button></form>` +
+      (respuestaGasto ? `<p class="globo${respuestaGasto.error ? ' alerta' : ''}">${esc(respuestaGasto.texto)}</p>` : '') + '</div>' +
+      `<a class="forma-gasto" href="#facturas" style="--t:var(--c-fact)"><span>📧</span><b>Solas por mail</b><small>UTE, Antel, OSE… entran en Facturas; al pagarlas pasan a Gastos${pendientes ? ' · ' + pendientes + ' sin pagar' : ''}</small></a>` +
+      `<button class="forma-gasto" id="gasto-mano" style="--t:var(--c-debo)"><span>✍️</span><b>Cargarlo a mano</b><small>Monto, categoría y fecha</small></button>`;
   },  avisos() {
     const { atender, novedades } = datosAvisos();
     localStorage.setItem('avisos_visto', Date.now()); // lo que se ve ahora ya no cuenta como novedad la próxima vez
@@ -264,6 +293,9 @@ const VISTAS = {
   dolar: () => vistaDolar(),
   asistente: () => vistaAsistente(),
   agenda: () => vistaAgenda(),
+  alimentacion: () => vistaAlimentacion(),
+  tabla_kcal: () => vistaTablaKcal(),
+  ejercicios: () => vistaEjercicios(),
   me_deben: () => vistaPrestamos('me_deben'),
   debo: () => vistaPrestamos('debo'),
   facturas() {
@@ -577,22 +609,20 @@ let charla = [], esperando = false;
 // Atajos de la portada: [ícono, texto, lo que se le pregunta]. "escribir" deja la frase empezada para completarla.
 const ATAJOS = [
   ['📧', 'Mis mails', '¿Qué mails importantes tengo?'],
-  ['📅', 'Mi día', '¿Qué tengo hoy y mañana en la agenda?'],
-  ['💰', 'Gastos del mes', '¿Cuánto gasté este mes?'],
-  ['🧾', 'Facturas', '¿Qué facturas tengo pendientes?'],
-  ['🤝', 'Quién me debe', '¿Quién me debe plata?'],
-  ['✍️', 'Anotar un gasto', 'Gasté ', 'escribir'],
+  ['📅', 'Mi día', '#agenda', 'ir'], // abre la agenda (la misma pantalla que antes estaba en el inicio)
+  ['🍽️', 'Estoy comiendo…', 'Estoy comiendo ', 'escribir'],
+  ['🔥', 'Calorías de hoy', '¿Cuántas calorías llevo hoy?'],
 ];
 const AVATAR = '<span class="ia-avatar" aria-hidden="true">✦</span>';
 function vistaAsistente() {
   const hora = Number(new Intl.DateTimeFormat('es-UY', { timeZone: 'America/Montevideo', hour: 'numeric', hour12: false }).format(new Date()));
   const saludo = hora < 6 ? 'Buenas noches' : hora < 13 ? 'Buenos días' : hora < 20 ? 'Buenas tardes' : 'Buenas noches';
   const portada = `<section class="ia-portada">${AVATAR}<h2>${saludo}</h2><p>¿En qué te ayudo? Preguntame o contame algo para anotar.</p></section>` +
-    '<div class="ia-atajos">' + ATAJOS.map(([i, t, q, modo]) => `<button type="button" ${modo ? 'data-escribir' : 'data-ejemplo'}="${esc(q)}"${esperando ? ' disabled' : ''}><span>${i}</span>${esc(t)}</button>`).join('') + '</div>';
+    '<div class="ia-atajos">' + ATAJOS.map(([i, t, q, modo]) => modo === 'ir' ? `<a href="${q}"><span>${i}</span>${esc(t)}</a>` : `<button type="button" ${modo ? 'data-escribir' : 'data-ejemplo'}="${esc(q)}"${esperando ? ' disabled' : ''}><span>${i}</span>${esc(t)}</button>`).join('') + '</div>';
   const globo = m => m.role === 'user' ? `<p class="globo mio">${esc(m.content)}</p>`
     : `<div class="ia-fila">${AVATAR}<p class="globo${m.error ? ' alerta' : ''}">${esc(m.content)}</p></div>`;
   const pensando = esperando ? `<div class="ia-fila">${AVATAR}<p class="globo pensando" aria-label="Pensando"><i></i><i></i><i></i></p></div>` : '';
-  const chips = charla.length ? `<div class="ia-chips"><button type="button" data-nueva${esperando ? ' disabled' : ''}>＋ Nueva charla</button>` + ATAJOS.slice(0, 2).map(([i, t, q]) => `<button type="button" data-ejemplo="${esc(q)}"${esperando ? ' disabled' : ''}>${i} ${esc(t)}</button>`).join('') + '</div>' : '';
+  const chips = charla.length ? `<div class="ia-chips"><button type="button" data-nueva${esperando ? ' disabled' : ''}>＋ Nueva charla</button>` + ATAJOS.slice(0, 2).map(([i, t, q, modo]) => modo === 'ir' ? `<a href="${q}">${i} ${esc(t)}</a>` : `<button type="button" data-ejemplo="${esc(q)}"${esperando ? ' disabled' : ''}>${i} ${esc(t)}</button>`).join('') + '</div>' : '';
   return (charla.length ? '' : portada) +
     `<div id="charla" aria-live="polite">${charla.map(globo).join('')}${pensando}</div>` +
     `<div id="pie">${chips}<form id="decir"><input name="mensaje" autocomplete="off" maxlength="2000" placeholder="${grabador ? 'Te escucho… tocá ⏹ al terminar' : 'Escribile a tu asistente…'}" aria-label="Mensaje" required>` +
@@ -714,9 +744,136 @@ function marcarCita(e, hecha) {
   });
 }
 
+// ---------- Alimentación: lo que se come cada día, contra un límite de calorías. El asistente también lo anota ("estoy comiendo…"). ----------
+const MOMENTOS = [['desayuno', 'Desayuno'], ['almuerzo', 'Almuerzo'], ['merienda', 'Merienda'], ['cena', 'Cena'], ['otro', 'Otro']];
+const kcal = n => Math.round(Number(n) || 0).toLocaleString('es-UY');
+const kcalDia = f => (D.comidas || []).filter(c => c.fecha === f).reduce((s, c) => s + Number(c.kcal), 0);
+const limiteKcal = () => Number((D.ajustes || []).find(x => x.clave === 'limite_kcal')?.valor) || 2000;
+const momentoAhora = () => { const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Montevideo', hour: '2-digit', hour12: false }).format(new Date())); return h < 5 ? 'otro' : h < 11 ? 'desayuno' : h < 16 ? 'almuerzo' : h < 20 ? 'merienda' : 'cena'; };
+const faltaBase = '<p class="vacio">Falta crear las tablas de Alimentación en Supabase (archivo supabase/alimentacion.sql).</p>';
+let diaKcal = hoy(), consultaKcal = '';
+function vistaAlimentacion() {
+  if (!D.comidas) return faltaBase;
+  const total = kcalDia(diaKcal), lim = limiteKcal(), pct = total / lim;
+  const del = D.comidas.filter(c => c.fecha === diaKcal);
+  const renglon = c => `<button class="fila" data-comida="${esc(c.id)}"><span>${esc(c.comida)}<span class="sub">${esc([c.cantidad, c.estimado ? 'estimado' : ''].filter(Boolean).join(' · '))}</span></span><span>${kcal(c.kcal)}<span class="sub">kcal</span></span></button>`;
+  const porMomento = MOMENTOS.map(([m, t]) => { const l = del.filter(c => (c.momento || 'otro') === m); return l.length ? `<h2>${t} · ${kcal(l.reduce((s, c) => s + Number(c.kcal), 0))} kcal</h2>` + l.map(renglon).join('') : ''; }).join('');
+  const semana = [];
+  for (let i = 1; i <= 7; i++) { const f = new Date(Date.parse(diaKcal) - i * 864e5).toISOString().slice(0, 10), t = kcalDia(f); if (t) semana.push([f, t]); }
+  return `<input type="date" id="dia-kcal" value="${diaKcal}" max="${hoy()}" aria-label="Día">` +
+    `<div class="kcal-dia${pct > 1 ? ' pasado' : ''}"><small>${diaKcal === hoy() ? 'Hoy llevás' : 'Ese día comiste'}</small><b>${kcal(total)} <span>de ${kcal(lim)} kcal</span></b>` +
+    `<i class="barra${pct > 1 ? ' pasado' : pct > .85 ? ' cerca' : ''}"><b style="width:${Math.min(100, Math.max(total ? 2 : 0, Math.round(pct * 100)))}%"></b></i>` +
+    `<p>${total > lim ? `Te pasaste ${kcal(total - lim)} kcal` : `${diaKcal === hoy() ? 'Te quedan' : 'Sobraron'} ${kcal(lim - total)} kcal`}</p></div>` +
+    (porMomento || '<p class="vacio">No hay nada anotado este día. Tocá + o decile al asistente «estoy comiendo…».</p>') +
+    `<a class="boton-cat" href="#tabla_kcal"><b>Tabla de calorías</b><span>${(D.alimentos || []).length} alimentos</span></a>` +
+    `<div class="atajos"><a class="exportar" href="#asistente">🍽️ Contarle al asistente</a><button class="exportar" id="limite">Límite: ${kcal(lim)} kcal</button></div>` +
+    (semana.length ? '<h2>Días anteriores</h2>' + semana.map(([f, t]) => `<button class="fila" data-dia-kcal="${f}"><span>${dia(f)}<span class="sub">${hace(f)}</span></span><span class="${t > lim ? 'alerta' : ''}">${kcal(t)}<span class="sub">kcal</span></span></button>`).join('') : '');
+}
+function resultadosKcal() {
+  const q = llanoKcal(consultaKcal), l = (D.alimentos || []).filter(a => !q || llanoKcal(a.nombre).includes(q)).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  if (!l.length) return '<p class="vacio">No está en la tabla. Tocá + para agregarlo.</p>';
+  return l.map(a => `<button class="fila" data-alimento="${esc(a.id)}"><span>${esc(a.nombre)}<span class="sub">${esc(a.porcion)}</span></span><span>${kcal(a.kcal)}<span class="sub">kcal</span></span></button>`).join('');
+}
+const llanoKcal = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+function vistaTablaKcal() {
+  if (!D.alimentos) return faltaBase;
+  return `<input type="search" id="qk" value="${esc(consultaKcal)}" placeholder="Buscar: milanesa, pan, asado…" autocomplete="off" aria-label="Buscar alimento">` +
+    '<p class="sub nota">Calorías por porción. Tocá uno para corregirlo.</p>' + `<div id="res-kcal">${resultadosKcal()}</div>`;
+}
+const MOMENTO = def => lista('momento', 'Comida', MOMENTOS).replace(`value="${def}"`, `value="${def}" selected`);
+// Comida nueva: se elige de la tabla y las calorías se calculan solas por la cantidad (se pueden cambiar a mano).
+function nuevaComida() {
+  dialogo('¿Qué comiste?', campo('comida', 'Comida', 'required list="tabla-k" autocomplete="off" placeholder="Ej.: milanesa de carne"') +
+    `<datalist id="tabla-k">${(D.alimentos || []).map(a => `<option value="${esc(a.nombre)}">${esc(a.porcion)} · ${kcal(a.kcal)} kcal</option>`).join('')}</datalist>` +
+    '<p class="sub" id="porcion-k"></p>' + campo('cant', 'Cuántas porciones', 'type="number" step="0.25" min="0.25" value="1" inputmode="decimal" required') +
+    campo('kcal', 'Calorías (total)', 'type="number" step="1" min="0" inputmode="numeric" required') + MOMENTO(diaKcal === hoy() ? momentoAhora() : 'almuerzo') + campo('fecha', 'Día', `type="date" value="${diaKcal}" max="${hoy()}" required`),
+    [['Guardar', f => {
+      const a = (D.alimentos || []).find(x => llanoKcal(x.nombre) === llanoKcal(f.comida)), n = Number(f.cant);
+      return db.ins('comidas', { fecha: f.fecha, momento: f.momento, comida: f.comida.trim().slice(0, 120), cantidad: a ? (n === 1 ? a.porcion : String(n).replace('.', ',') + ' × ' + a.porcion) : (n === 1 ? null : String(n).replace('.', ',') + ' porciones'), kcal: Math.round(Number(f.kcal)), estimado: false });
+    }, 'si']]);
+  dlg.querySelector('form').dataset.calcular = '1';
+}
+function calcularKcal() {
+  const q = n => dlg.querySelector(`[name="${n}"]`), a = (D.alimentos || []).find(x => llanoKcal(x.nombre) === llanoKcal(q('comida').value));
+  $('#porcion-k').textContent = a ? 'Porción: ' + a.porcion + ' · ' + kcal(a.kcal) + ' kcal' : '';
+  if (a) q('kcal').value = Math.round(Number(a.kcal) * (Number(q('cant').value) || 1));
+}
+function editarComida(c) {
+  dialogo('Editar comida', campo('comida', 'Comida', 'required maxlength="120"') + campo('cantidad', 'Cantidad') + campo('kcal', 'Calorías (total)', 'type="number" step="1" min="0" inputmode="numeric" required') + MOMENTO(c.momento || 'otro') + campo('fecha', 'Día', 'type="date" required'),
+    [['Guardar cambios', f => db.upd('comidas', c.id, { comida: f.comida.trim(), cantidad: f.cantidad || null, kcal: Math.round(Number(f.kcal)), momento: f.momento, fecha: f.fecha, estimado: !!c.estimado && Math.round(Number(f.kcal)) === Math.round(Number(c.kcal)) }), 'si'], borrar('comidas', c.id)]);
+  poner({ comida: c.comida, cantidad: c.cantidad, kcal: Math.round(Number(c.kcal)), fecha: c.fecha });
+}
+function formAlimento(a) {
+  dialogo(a ? 'Corregir alimento' : 'Alimento nuevo', campo('nombre', 'Nombre', 'required maxlength="60"') + campo('porcion', 'Porción', 'required maxlength="40" placeholder="Ej.: 1 unidad (60 g), 100 g, 1 plato"') + campo('kcal', 'Calorías de esa porción', 'type="number" step="1" min="0" inputmode="numeric" required'),
+    [['Guardar', f => {
+      const nombre = f.nombre.trim().toLowerCase(), otro = (D.alimentos || []).find(x => llanoKcal(x.nombre) === llanoKcal(nombre) && x.id !== a?.id);
+      if (otro) throw new Error('Ya está en la tabla: ' + otro.nombre + '.');
+      const datos = { nombre, porcion: f.porcion.trim(), kcal: Math.round(Number(f.kcal)) };
+      return a ? db.upd('alimentos', a.id, datos) : db.ins('alimentos', datos);
+    }, 'si'], ...(a ? [borrar('alimentos', a.id)] : [])]);
+  if (a) poner({ nombre: a.nombre, porcion: a.porcion, kcal: Math.round(Number(a.kcal)) });
+}
+function cambiarLimite() {
+  dialogo('Límite diario de calorías', campo('kcal', 'Calorías por día', 'type="number" step="50" min="800" max="6000" inputmode="numeric" required') + '<p class="sub">Si te pasás, el número se pone en rojo.</p>',
+    [['Guardar', f => {
+      const ya = D.ajustes.find(x => x.clave === 'limite_kcal'), valor = String(Math.round(Number(f.kcal)));
+      return ya ? db.upd('ajustes', ya.id, { valor }) : db.ins('ajustes', { clave: 'limite_kcal', valor });
+    }, 'si']]);
+  poner({ kcal: limiteKcal() });
+}
+
+// ---------- Ejercicios: se elige músculo, lugar y tiempo; el asistente arma la rutina y se van tildando los hechos. Queda guardada en el teléfono. ----------
+const MUSCULOS = [['piernas', 'Piernas'], ['glúteos', 'Glúteos'], ['espalda', 'Espalda'], ['pecho', 'Pecho'], ['hombros', 'Hombros'], ['brazos', 'Brazos'], ['abdomen', 'Abdomen'], ['cuerpo entero', 'Todo el cuerpo']];
+let rutinaPedida = false, rutinaError = '';
+const leerLocal = (k, def) => { try { return JSON.parse(localStorage.getItem(k)) ?? def; } catch { return def; } };
+let elegidoEj = leerLocal('ejercicio_elegido', { musculo: 'piernas', lugar: 'casa', minutos: 30 }), rutina = leerLocal('rutina', null);
+const RUTINA_PRUEBA = { titulo: 'Piernas en casa (inventada)', calentamiento: '5 minutos de marcha en el lugar y círculos de rodilla y tobillo.', consejo: 'Mantené la espalda derecha y pará si sentís dolor en las rodillas.',
+  ejercicios: [{ nombre: 'Sentadilla', series: 3, reps: '15', descanso: 60, como: 'Pies al ancho de los hombros, bajá como si te sentaras en una silla, rodillas hacia afuera.' }, { nombre: 'Estocadas', series: 3, reps: '10 por pierna', descanso: 60, como: 'Paso largo adelante, bajá la rodilla de atrás casi hasta el piso y volvé.' }, { nombre: 'Puente de glúteos', series: 3, reps: '15', descanso: 45, como: 'Boca arriba, rodillas dobladas, subí la cadera apretando la cola.' }, { nombre: 'Subir a una silla', series: 3, reps: '10 por pierna', descanso: 60, como: 'Subí con una pierna a una silla firme y bajá despacio.' }, { nombre: 'Pantorrillas', series: 3, reps: '20', descanso: 30, como: 'Parado, subí en puntas de pie y bajá lento, apoyado en la pared.' }] };
+function vistaEjercicios() {
+  const radios = (nombre, ops) => `<div class="seg filtro">${ops.map(([v, t]) => `<label><input type="radio" name="${nombre}" value="${v}"${String(elegidoEj[nombre]) === String(v) ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
+  const musculos = `<div class="musculos">${MUSCULOS.map(([v, t]) => `<label><input type="radio" name="musculo" value="${v}"${elegidoEj.musculo === v ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
+  const hechos = rutina ? rutina.ejercicios.filter(e => e.hecho).length : 0;
+  const tarjetaRutina = !rutina ? '' : `<h2>${esc(rutina.titulo)} · ${hechos} de ${rutina.ejercicios.length} hechos</h2>` +
+    (rutina.calentamiento ? `<p class="sub nota">🔥 Calentamiento: ${esc(rutina.calentamiento)}</p>` : '') +
+    rutina.ejercicios.map((e, i) => `<label class="ejercicio${e.hecho ? ' hecho' : ''}"><input type="checkbox" data-ej="${i}"${e.hecho ? ' checked' : ''}><span><b>${esc(e.nombre)}</b><em>${e.series} × ${esc(e.reps)}${e.descanso ? ' · descanso ' + e.descanso + ' s' : ''}</em>${e.como ? `<small>${esc(e.como)}</small>` : ''}</span></label>`).join('') +
+    (rutina.consejo ? `<p class="sub nota">💡 ${esc(rutina.consejo)}</p>` : '') + (hechos && hechos === rutina.ejercicios.length ? '<p class="ej-listo">🎉 ¡Rutina terminada!</p>' : '');
+  return '<h2>¿Qué querés entrenar?</h2>' + musculos +
+    '<h2>Dónde</h2>' + radios('lugar', [['casa', 'En casa'], ['gimnasio', 'Gimnasio']]) +
+    '<h2>Cuánto tiempo</h2>' + radios('minutos', [[20, '20 min'], [30, '30 min'], [45, '45 min']]) +
+    `<button class="armar" id="armar-rutina"${rutinaPedida ? ' disabled' : ''}>${rutinaPedida ? 'Armando tu rutina…' : rutina ? 'Armar otra rutina' : 'Armar rutina'}</button>` +
+    (rutinaError ? `<p class="alerta">${esc(rutinaError)}</p>` : '') + `<div id="rutina">${tarjetaRutina}</div>`;
+}
+const pintarEjercicios = () => { if (tab === 'ejercicios') main.innerHTML = (PRUEBA ? '<div class="prueba">MODO DE PRUEBA: datos inventados, no se guardan.</div>' : '') + vistaEjercicios(); };
+async function pedirRutina() {
+  if (rutinaPedida) return;
+  rutinaPedida = true; rutinaError = ''; pintarEjercicios();
+  try {
+    const r = PRUEBA ? await new Promise(ok => setTimeout(() => ok(structuredClone(RUTINA_PRUEBA)), 800)) : await pedirAsistente(elegidoEj, 'rutina');
+    rutina = r; localStorage.setItem('rutina', JSON.stringify(rutina));
+  } catch (x) { rutinaError = x.message || 'No pude armar la rutina. Probá de nuevo.'; }
+  rutinaPedida = false; pintarEjercicios();
+  if (rutina && !rutinaError) $('#rutina')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// Ingresar gasto contándoselo al asistente: va como un mensaje suelto (sin la charla del Asistente) y se muestra la respuesta acá mismo.
+let esperandoGasto = false, respuestaGasto = null;
+async function anotarGastoHablado(texto) {
+  if (esperandoGasto || !texto.trim()) return;
+  esperandoGasto = true; respuestaGasto = null; if (tab === 'ingresar') main.innerHTML = VISTAS.ingresar();
+  try { respuestaGasto = { texto: (await preguntar(texto.trim(), [])).texto }; agendaPedida = 0; }
+  catch (x) { respuestaGasto = { texto: x.message || 'No pude anotarlo. Probá de nuevo.', error: true }; }
+  esperandoGasto = false;
+  if (tab === 'ingresar') await pintar().catch(fallo); // trae lo anotado (el gasto nuevo aparece en Gastos y en Avisos)
+}
+
 async function pintar() {
   const tablas = ['personas', 'prestamos', 'pagos', 'gastos', 'facturas', 'recurrentes'];
-  const cargar = async () => { const datos = await Promise.all(tablas.map(t => db.sel(t))); D = Object.fromEntries(tablas.map((t, i) => [t, datos[i]])); };
+  // Las de Alimentación no frenan el resto: si todavía no se crearon en Supabase, quedan vacías y la pantalla lo avisa.
+  const comida = ['alimentos', 'comidas', 'ajustes'];
+  const cargar = async () => {
+    const [datos, extra] = await Promise.all([Promise.all(tablas.map(t => db.sel(t))), Promise.all(comida.map(t => db.sel(t).catch(() => null)))]);
+    D = Object.fromEntries([...tablas.map((t, i) => [t, datos[i]]), ...comida.map((t, i) => [t, extra[i]])]);
+  };
   await cargar();
   if (await generarRepetidos()) await cargar();
   main.innerHTML = (PRUEBA ? '<div class="prueba">MODO DE PRUEBA: datos inventados, no se guardan.</div>' : '') + VISTAS[tab]();
@@ -729,7 +886,7 @@ async function pintar() {
   $('#volver').hidden = tab === 'inicio';
   $('#irinicio').hidden = tab === 'inicio'; // en Asistente va más arriba, para no tapar el cuadro de escribir (estilo.css)
   $('#volver').textContent = '‹ ' + (ATRAS(tab) === 'inicio' ? 'Inicio' : PANTALLAS[ATRAS(tab)]);
-  $('#mas').hidden = tab === 'inicio' || tab === 'avisos' || tab === 'dolar' || tab === 'asistente' || ['graficos', 'categorias', 'categoria', 'buscar'].includes(tab);
+  $('#mas').hidden = tab === 'inicio' || tab === 'economia' || tab === 'ingresar' || tab === 'avisos' || tab === 'ejercicios' || tab === 'dolar' || tab === 'asistente' || ['graficos', 'categorias', 'categoria', 'buscar'].includes(tab) || (['alimentacion', 'tabla_kcal'].includes(tab) && !D.comidas);
   $('#salir').hidden = PRUEBA;
 }
 
@@ -844,6 +1001,8 @@ const NUEVO = {
       agendaTipo = 'personal';
     }, 'si']]),
   repetidos: () => formRepetido(null),
+  alimentacion: () => nuevaComida(),
+  tabla_kcal: () => formAlimento(null),
   facturas: () => dialogo('Nueva factura', desplegable('empresa', 'Empresa', D.facturas.map(f => f.empresa), EMPRESAS) + CASAS + MONTO + MONEDA + campo('vence', 'Vence', 'type="date"'),
     [['Guardar', f => db.ins('facturas', { empresa: elegido(f, 'empresa'), propiedad: f.propiedad || null, monto: f.monto, moneda: f.moneda, vence: f.vence || null }), 'si']]),};
 
@@ -1050,6 +1209,8 @@ function editarPrestamo(p, q) {
 
 // ---------- Eventos ----------
 // "Otra…" en un desplegable muestra el casillero para escribir la nueva opción.
+// Comida nueva: al elegir de la tabla o cambiar la cantidad, las calorías se calculan solas.
+dlg.addEventListener('input', e => { if (e.target.form?.dataset.calcular && ['comida', 'cant'].includes(e.target.name)) calcularKcal(); });
 dlg.addEventListener('change', e => {
   const n = e.target.dataset && e.target.dataset.otra;
   if (!n) return;
@@ -1063,13 +1224,16 @@ $('#volver').onclick = () => { location.hash = ATRAS(tab); };
 $('#mas').onclick = () => NUEVO[tab]();
 $('#irinicio').onclick = () => { location.hash = 'inicio'; };
 $('#salir').onclick = () => pantallaClave();
-main.addEventListener('submit', e => { if (e.target.id === 'decir') { e.preventDefault(); enviar(e.target.mensaje.value).catch(fallo); } });
-main.addEventListener('click', e => { const av = e.target.closest('[data-avisos]'); if (av) return avisosMails(av.dataset.avisos, av); const ej = e.target.closest('[data-ejemplo]'); if (ej) return enviar(ej.dataset.ejemplo).catch(fallo); const es = e.target.closest('[data-escribir]'); if (es) { const i = main.querySelector('[name=mensaje]'); i.value = es.dataset.escribir; i.focus(); return; } if (e.target.closest('[data-nueva]')) { charla = []; return pintar().catch(fallo); } if (e.target.closest('#mic')) return microfono().catch(fallo); if (e.target.closest('#exportar')) return exportarResumen(); const ad = e.target.closest('#actualizar-dolar'); if (ad) { ad.disabled = true; ad.textContent = 'Actualizando…'; return traerHistoria(true); } const pg = e.target.closest('[data-pago]'); if (pg) return anotarPago(pg.dataset.pago); const cb = e.target.closest('[data-cat]'); if (cb) { catSel = cb.dataset.cat; location.hash = 'categoria'; return; } const f = e.target.closest('.fila'); if (f?.dataset.id) detalle(f.dataset.id); });
+main.addEventListener('submit', e => { if (e.target.id === 'decir-gasto') { e.preventDefault(); return anotarGastoHablado(e.target.gasto.value); } if (e.target.id === 'decir') { e.preventDefault(); enviar(e.target.mensaje.value).catch(fallo); } });
+main.addEventListener('click', e => { const av = e.target.closest('[data-avisos]'); if (av) return avisosMails(av.dataset.avisos, av); const ej = e.target.closest('[data-ejemplo]'); if (ej) return enviar(ej.dataset.ejemplo).catch(fallo); const es = e.target.closest('[data-escribir]'); if (es) { const i = main.querySelector('[name=mensaje]'); i.value = es.dataset.escribir; i.focus(); return; } if (e.target.closest('[data-nueva]')) { charla = []; return pintar().catch(fallo); } if (e.target.closest('#mic')) return microfono().catch(fallo); if (e.target.closest('#exportar')) return exportarResumen(); const ad = e.target.closest('#actualizar-dolar'); if (ad) { ad.disabled = true; ad.textContent = 'Actualizando…'; return traerHistoria(true); } const cm = e.target.closest('[data-comida]'); if (cm) return editarComida(D.comidas.find(c => c.id === cm.dataset.comida)); const al = e.target.closest('[data-alimento]'); if (al) return formAlimento(D.alimentos.find(a => a.id === al.dataset.alimento)); const dk = e.target.closest('[data-dia-kcal]'); if (dk) { diaKcal = dk.dataset.diaKcal; window.scrollTo(0, 0); return pintar().catch(fallo); } if (e.target.closest('#limite')) return cambiarLimite(); if (e.target.closest('#armar-rutina')) return pedirRutina(); if (e.target.closest('#gasto-mano')) return nuevoGasto(); const pg = e.target.closest('[data-pago]'); if (pg) return anotarPago(pg.dataset.pago); const cb = e.target.closest('[data-cat]'); if (cb) { catSel = cb.dataset.cat; location.hash = 'categoria'; return; } const f = e.target.closest('.fila'); if (f?.dataset.id) detalle(f.dataset.id); });
 main.addEventListener('change', e => { if (e.target.id === 'foto' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; gastoDesdeFoto(f); } });
 for (const tipo of ['pointerdown', 'pointermove']) main.addEventListener(tipo, e => { if (e.target.closest('#graf-dolar')) verDiaDolar(e); });
-main.addEventListener('input', e => { if (e.target.id === 'q') { consulta = e.target.value; $('#resultados').innerHTML = resultadosBusqueda(); } });
+main.addEventListener('input', e => { if (e.target.id === 'q') { consulta = e.target.value; $('#resultados').innerHTML = resultadosBusqueda(); } if (e.target.id === 'qk') { consultaKcal = e.target.value; $('#res-kcal').innerHTML = resultadosKcal(); } });
 main.addEventListener('change', e => {
   if (e.target.dataset.cita) return marcarCita(agendaDatos.eventos[e.target.dataset.cita], e.target.checked);
+  if (e.target.dataset.ej) { rutina.ejercicios[e.target.dataset.ej].hecho = e.target.checked; localStorage.setItem('rutina', JSON.stringify(rutina)); const y = window.scrollY; pintarEjercicios(); window.scrollTo(0, y); return; }
+  if (tab === 'ejercicios' && ['musculo', 'lugar', 'minutos'].includes(e.target.name)) { elegidoEj[e.target.name] = e.target.name === 'minutos' ? Number(e.target.value) : e.target.value; localStorage.setItem('ejercicio_elegido', JSON.stringify(elegidoEj)); return; }
+  if (e.target.id === 'dia-kcal' && e.target.value) { diaKcal = e.target.value; pintar().catch(fallo); }
   if (e.target.id === 'mes' && e.target.value) { mes = e.target.value; pintar().catch(fallo); }
   if (e.target.name === 'casa') { casa = e.target.value; pintar().catch(fallo); }
   if (e.target.name === 'agenda-tipo') { agendaTipo = e.target.value; pintarAgenda(); }
@@ -1091,7 +1255,7 @@ async function buscarVersion() {
     const r = await fetch(location.pathname, { cache: 'reload' });
     const nueva = r.ok && ((await r.text()).match(/app\.js\?v=(\d+)/) || [])[1];
     if (!nueva || nueva === VERSION || sessionStorage.getItem('recargada') === nueva) return;
-    if (dlg.open || grabador || esperando || charla.length || [...main.querySelectorAll('input[name=mensaje], .entrar input')].some(i => i.value)) return;
+    if (dlg.open || grabador || esperando || rutinaPedida || charla.length || [...main.querySelectorAll('input[name=mensaje], .entrar input')].some(i => i.value)) return;
     sessionStorage.setItem('recargada', nueva);
     location.reload();
   } catch { /* sin internet: sigue con la que tiene */ }
