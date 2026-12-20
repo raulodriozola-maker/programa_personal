@@ -343,3 +343,14 @@ a.edad-ej b { color: var(--texto); font-size: 17px; }
 .valor b { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .valor.fuera { background: color-mix(in srgb, var(--alerta) 8%, var(--caja)); }
 .valor.fuera b { color: var(--alerta); }
+/* Estudios: cada mes es una pestaña que se abre y se cierra */
+.mes-est { margin: 0 0 10px; border: 1px solid var(--linea); border-radius: 16px; background: var(--caja); overflow: hidden; }
+.mes-est > summary { list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 13px 16px; cursor: pointer; }
+.mes-est > summary::-webkit-details-marker { display: none; }
+.mes-est > summary b { font-size: 16px; }
+.mes-est > summary small { color: var(--suave); font-size: 13px; white-space: nowrap; }
+.mes-est > summary::after { content: '›'; font-size: 22px; line-height: 1; color: var(--suave); transition: transform .2s; }
+.mes-est[open] > summary::after { transform: rotate(90deg); }
+.mes-est[open] > summary { border-bottom: 1px solid var(--linea); }
+.mes-est .fila { border-radius: 0; margin: 0; border: 0; border-bottom: 1px solid var(--linea); }
+.mes-est .fila:last-child { border-bottom: 0; }
