@@ -325,3 +325,21 @@ a.edad-ej b { color: var(--texto); font-size: 17px; }
 .biblio .fila { border-radius: 12px; margin-bottom: 6px; border: 1px solid var(--linea); }
 .biblio .atajos { margin: 8px 0 0; }
 .edad-ej b { white-space: nowrap; }
+
+/* Estudios: alertas y valores */
+.alerta-salud { margin: 0 0 14px; padding: 12px 14px; border-radius: 16px; background: color-mix(in srgb, var(--alerta) 9%, var(--caja)); border: 1px solid color-mix(in srgb, var(--alerta) 35%, var(--linea)); }
+.alerta-salud > b { display: block; color: var(--alerta); font-size: 16px; }
+.alerta-salud > small { display: block; color: var(--suave); font-size: 13px; margin-bottom: 4px; }
+.alerta-salud > i { display: block; font-style: normal; margin-top: 6px; padding-left: 10px; border-left: 3px solid var(--alerta); }
+.alerta-salud button { display: block; width: 100%; text-align: left; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--linea); border-radius: 12px; background: var(--caja); color: var(--texto); font: inherit; cursor: pointer; }
+.alerta-salud button span { display: block; font-weight: 700; font-size: 14px; margin-bottom: 2px; }
+.alerta-salud button i { display: block; font-style: normal; font-size: 14px; color: var(--alerta); }
+.ok-txt { color: var(--ok); }
+.informe { background: var(--caja); border: 1px solid var(--linea); border-radius: 14px; padding: 12px 14px; line-height: 1.45; margin: 0 0 12px; }
+.valores { background: var(--caja); border: 1px solid var(--linea); border-radius: 14px; overflow: hidden; margin-bottom: 10px; }
+.valor { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--linea); }
+.valor:last-child { border-bottom: 0; }
+.valor span small, .valor b small { display: block; color: var(--suave); font-size: 12px; font-weight: 400; }
+.valor b { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.valor.fuera { background: color-mix(in srgb, var(--alerta) 8%, var(--caja)); }
+.valor.fuera b { color: var(--alerta); }
