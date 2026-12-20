@@ -1020,7 +1020,7 @@ const filaSalud = (q, x, izq, sub, der, extra = '', clase = '') => `<button clas
 const fueraRango = ([, v, , min, max]) => typeof v === 'number' && ((min != null && v < min) || (max != null && v > max));
 const rangoEst = ([, , , min, max]) => min === 0 && max != null ? `hasta ${numEst(max)}` : min != null && max != null ? `${numEst(min)} – ${numEst(max)}` : min != null ? `más de ${numEst(min)}` : max != null ? `hasta ${numEst(max)}` : '';
 // cada valor alterado lleva al lado el normal, para tenerlo de referencia
-const avisosEstudio = e => [...(e.valores || []).filter(fueraRango).map(v => `${v[0]}: ${numEst(v[1])} ${v[2]} ${v[4] != null && v[1] > v[4] ? '↑ alto' : '↓ bajo'}${rangoEst(v) ? ` · normal ${rangoEst(v)}` : ''}`), ...(e.alertas || [])];
+const avisosEstudio = e => [...(e.valores || []).filter(fueraRango).map(v => `${v[0]}: ${numEst(v[1])}${v[2] ? ' ' + v[2] : ''} ${v[4] != null && v[1] > v[4] ? '↑ alto' : '↓ bajo'}${rangoEst(v) ? ` · normal ${rangoEst(v)}` : ''}`), ...(e.alertas || [])];
 // meses de Estudios que el usuario dejó abiertos (al entrar, solo el más nuevo)
 let mesesAbiertos = null;
 const numEst = v => typeof v === 'number' ? String(v).replace('.', ',') : v;
