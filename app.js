@@ -792,10 +792,11 @@ function vistaAlimentacion() {
 const abiertos = new Set();
 const NOMBRE_DIA = f => new Intl.DateTimeFormat('es-UY', { weekday: 'long', timeZone: 'UTC' }).format(new Date(f + 'T12:00Z'));
 function historialKcal(lim) {
-  const dias = [...new Set(D.comidas.map(c => c.fecha))].filter(f => f !== diaKcal).sort().reverse();
+  // todos los días con algo anotado, hoy incluido (el más nuevo arriba)
+  const dias = [...new Set(D.comidas.map(c => c.fecha))].sort().reverse();
   if (!dias.length) return '';
-  return '<h2>Historial</h2>' + dias.map(f => {
-    const del = D.comidas.filter(c => c.fecha === f), t = del.reduce((s, c) => s + Number(c.kcal), 0), k = 'dia-' + f, nd = NOMBRE_DIA(f);
+  return '<h2>Mis días · qué comí</h2>' + dias.map(f => {
+    const del = D.comidas.filter(c => c.fecha === f), t = del.reduce((s, c) => s + Number(c.kcal), 0), k = 'dia-' + f, nd = f === hoy() ? 'hoy' : NOMBRE_DIA(f);
     const momentos = MOMENTOS.map(([m, nom]) => {
       const l = del.filter(c => (c.momento || 'otro') === m); if (!l.length) return '';
       const km = k + '-' + m, tm = l.reduce((s, c) => s + Number(c.kcal), 0);
@@ -803,7 +804,7 @@ function historialKcal(lim) {
         l.map(c => `<div class="fila-comida"><button class="fila" data-comida="${esc(c.id)}"><span>${esc(c.comida)}<span class="sub">${esc([c.cantidad, c.estimado ? 'estimado' : ''].filter(Boolean).join(' · '))}</span></span><span>${kcal(c.kcal)}<span class="sub">kcal</span></span></button>` +
           `<button class="borrar-comida" data-borrar-comida="${esc(c.id)}" aria-label="Borrar ${esc(c.comida)}">✕</button></div>`).join('') + '</details>';
     }).join('');
-    return `<details class="hist-dia" data-abre="${k}"${abiertos.has(k) ? ' open' : ''}><summary><b>${nd[0].toUpperCase() + nd.slice(1)} ${dia(f)}</b><small>${hace(f)}</small>` +
+    return `<details class="hist-dia" data-abre="${k}"${abiertos.has(k) ? ' open' : ''}><summary><b>${nd[0].toUpperCase() + nd.slice(1)} ${dia(f)}</b><small>${f === hoy() ? 'lo de este día' : hace(f)}</small>` +
       `<span class="${t > lim ? 'alerta' : 'ok-txt'}">${kcal(t)} kcal</span></summary>${momentos}</details>`;
   }).join('');
 }
