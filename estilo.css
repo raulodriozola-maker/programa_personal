@@ -300,3 +300,12 @@ body[data-pantalla="ejercicios"] .filtro input:checked + span { background: var(
 .forma-gasto form .mic-aca { padding: 0 12px; background: var(--caja); color: var(--texto); border: 1px solid var(--linea); font-size: 20px; }
 .forma-gasto form .mic-aca.grabando { background: var(--alerta); border-color: var(--alerta); color: #fff; }
 .forma-gasto > p.sub { grid-column: 1 / -1; margin: 6px 0 0; }
+/* Borrar comidas: ✕ al lado de cada renglón y la lista de lo recién anotado */
+.fila-comida { display: flex; align-items: stretch; background: var(--caja); border-bottom: 1px solid var(--linea); }
+.fila-comida .fila { flex: 1; border-bottom: 0; }
+.borrar-comida { flex: none; width: 48px; border: 0; border-left: 1px solid var(--linea); background: none; color: var(--alerta); font-size: 18px; font-weight: 700; cursor: pointer; }
+.borrar-comida:active { background: color-mix(in srgb, var(--alerta) 12%, transparent); }
+.recien { grid-column: 1 / -1; margin-top: 10px; }
+.recien small { color: var(--suave); font-size: 13px; }
+.recien p { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0 0; padding: 8px 10px; background: var(--caja); border: 1px solid var(--linea); border-radius: 12px; }
+.recien button { flex: none; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--alerta) 40%, var(--linea)); border-radius: 10px; background: var(--caja); color: var(--alerta); font: inherit; font-weight: 700; cursor: pointer; }

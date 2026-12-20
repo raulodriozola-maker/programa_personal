@@ -753,7 +753,9 @@ function vistaAlimentacion() {
   if (!D.comidas) return faltaBase;
   const total = kcalDia(diaKcal), lim = limiteKcal(), pct = total / lim;
   const del = D.comidas.filter(c => c.fecha === diaKcal);
-  const renglon = c => `<button class="fila" data-comida="${esc(c.id)}"><span>${esc(c.comida)}<span class="sub">${esc([c.cantidad, c.estimado ? 'estimado' : ''].filter(Boolean).join(' · '))}</span></span><span>${kcal(c.kcal)}<span class="sub">kcal</span></span></button>`;
+  // Cada comida: tocarla la corrige; la ✕ de al lado la borra.
+  const renglon = c => `<div class="fila-comida"><button class="fila" data-comida="${esc(c.id)}"><span>${esc(c.comida)}<span class="sub">${esc([c.cantidad, c.estimado ? 'estimado' : ''].filter(Boolean).join(' · '))}</span></span><span>${kcal(c.kcal)}<span class="sub">kcal</span></span></button>` +
+    `<button class="borrar-comida" data-borrar-comida="${esc(c.id)}" aria-label="Borrar ${esc(c.comida)}">✕</button></div>`;
   const porMomento = MOMENTOS.map(([m, t]) => { const l = del.filter(c => (c.momento || 'otro') === m); return l.length ? `<h2>${t} · ${kcal(l.reduce((s, c) => s + Number(c.kcal), 0))} kcal</h2>` + l.map(renglon).join('') : ''; }).join('');
   const semana = [];
   for (let i = 1; i <= 7; i++) { const f = new Date(Date.parse(diaKcal) - i * 864e5).toISOString().slice(0, 10), t = kcalDia(f); if (t) semana.push([f, t]); }
@@ -898,7 +900,10 @@ function cajaHablar(q, ejemplo, etiqueta) {
     `<button type="button" class="mic-aca${h.escuchando ? ' grabando' : ''}" data-mic="${q}" aria-label="${h.escuchando ? 'Terminar de hablar' : 'Hablar'}"${h.esperando ? ' disabled' : ''}>${h.escuchando ? '⏹' : '🎤'}</button>` +
     `<button${ocupado ? ' disabled' : ''}>${h.esperando ? '…' : 'Anotar'}</button></form>` +
     (h.escuchando ? '<p class="sub">Te escucho… tocá ⏹ al terminar.</p>' : '') +
-    (h.respuesta ? `<p class="globo${h.respuesta.error ? ' alerta' : ''}">${esc(h.respuesta.texto)}</p>` : '');
+    (h.respuesta ? `<p class="globo${h.respuesta.error ? ' alerta' : ''}">${esc(h.respuesta.texto)}</p>` : '') +
+    // lo que el asistente acaba de anotar, con su botón para borrarlo si no era eso
+    (q === 'comida' && h.nuevas?.length ? `<div class="recien"><small>Se anotó:</small>${h.nuevas.map(id => D.comidas.find(c => c.id === id)).filter(Boolean).map(c =>
+      `<p><span>${esc(c.comida)} · ${kcal(c.kcal)} kcal</span><button type="button" data-borrar-comida="${esc(c.id)}">🗑 Borrar</button></p>`).join('')}</div>` : '');
 }
 async function anotarHablado(q, texto) {
   const h = HABLADO[q];
@@ -906,11 +911,22 @@ async function anotarHablado(q, texto) {
   if (h.esperando || !texto) return;
   // en Alimentación alcanza con decir el plato: "una milanesa con puré" se entiende como "estoy comiendo…"
   if (q === 'comida' && !/[?¿]|^(com[ií]|estoy|almorc|desayun|cen[eé]|merend|me com|tom[eé]|anot|borr|cambi|cu[aá]nt)/i.test(texto)) texto = 'Estoy comiendo ' + texto;
-  h.esperando = true; h.respuesta = null; pintarHablado(q);
+  const antes = new Set((D.comidas || []).map(c => c.id));
+  h.esperando = true; h.respuesta = null; h.nuevas = []; pintarHablado(q);
   try { h.respuesta = { texto: (await preguntar(texto, [])).texto }; agendaPedida = 0; }
   catch (x) { h.respuesta = { texto: x.message || 'No pude anotarlo. Probá de nuevo.', error: true }; }
   h.esperando = false;
-  if (tab === h.pantalla) await pintar().catch(fallo); // trae lo anotado
+  if (tab !== h.pantalla) return;
+  await pintar().catch(fallo); // trae lo anotado
+  if (q === 'comida' && D.comidas) { h.nuevas = D.comidas.filter(c => !antes.has(c.id)).map(c => c.id); if (h.nuevas.length) pintarHablado(q); }
+}
+async function borrarComida(id) {
+  const c = (D.comidas || []).find(x => x.id === id);
+  if (!c || !confirm(`¿Borrar «${c.comida}» (${kcal(c.kcal)} kcal)?`)) return;
+  await db.del('comidas', id);
+  const h = HABLADO.comida;
+  if ((h.nuevas || []).includes(id)) { h.nuevas = h.nuevas.filter(x => x !== id); h.respuesta = { texto: `Listo, borré «${c.comida}». ${h.nuevas.length ? '' : 'Contame de nuevo qué estás comiendo.'}`.trim() }; }
+  const y = window.scrollY; await pintar(); window.scrollTo(0, y);
 }
 // Micrófono de estas pantallas: graba, pasa a texto con el mismo servicio del Asistente y lo anota.
 let grabadorAca = null;
@@ -1298,7 +1314,7 @@ $('#mas').onclick = () => NUEVO[tab]();
 $('#irinicio').onclick = () => { location.hash = 'inicio'; };
 $('#salir').onclick = () => pantallaClave();
 main.addEventListener('submit', e => { if (e.target.dataset.hablar) { e.preventDefault(); return anotarHablado(e.target.dataset.hablar, e.target.dicho.value); } if (e.target.id === 'decir') { e.preventDefault(); enviar(e.target.mensaje.value).catch(fallo); } });
-main.addEventListener('click', e => { const av = e.target.closest('[data-avisos]'); if (av) return avisosMails(av.dataset.avisos, av); const ej = e.target.closest('[data-ejemplo]'); if (ej) return enviar(ej.dataset.ejemplo).catch(fallo); const es = e.target.closest('[data-escribir]'); if (es) { const i = main.querySelector('[name=mensaje]'); i.value = es.dataset.escribir; i.focus(); return; } if (e.target.closest('[data-nueva]')) { charla = []; return pintar().catch(fallo); } if (e.target.closest('#mic')) return microfono().catch(fallo); if (e.target.closest('#exportar')) return exportarResumen(); const ad = e.target.closest('#actualizar-dolar'); if (ad) { ad.disabled = true; ad.textContent = 'Actualizando…'; return traerHistoria(true); } const cm = e.target.closest('[data-comida]'); if (cm) return editarComida(D.comidas.find(c => c.id === cm.dataset.comida)); const al = e.target.closest('[data-alimento]'); if (al) return formAlimento(D.alimentos.find(a => a.id === al.dataset.alimento)); const dk = e.target.closest('[data-dia-kcal]'); if (dk) { diaKcal = dk.dataset.diaKcal; window.scrollTo(0, 0); return pintar().catch(fallo); } if (e.target.closest('#limite')) return cambiarLimite(); if (e.target.closest('#armar-rutina')) return pedirRutina(); if (e.target.closest('#gasto-mano')) return nuevoGasto(); const mc = e.target.closest('[data-mic]'); if (mc) return microfonoAca(mc.dataset.mic); const pg = e.target.closest('[data-pago]'); if (pg) return anotarPago(pg.dataset.pago); const cb = e.target.closest('[data-cat]'); if (cb) { catSel = cb.dataset.cat; location.hash = 'categoria'; return; } const f = e.target.closest('.fila'); if (f?.dataset.id) detalle(f.dataset.id); });
+main.addEventListener('click', e => { const av = e.target.closest('[data-avisos]'); if (av) return avisosMails(av.dataset.avisos, av); const ej = e.target.closest('[data-ejemplo]'); if (ej) return enviar(ej.dataset.ejemplo).catch(fallo); const es = e.target.closest('[data-escribir]'); if (es) { const i = main.querySelector('[name=mensaje]'); i.value = es.dataset.escribir; i.focus(); return; } if (e.target.closest('[data-nueva]')) { charla = []; return pintar().catch(fallo); } if (e.target.closest('#mic')) return microfono().catch(fallo); if (e.target.closest('#exportar')) return exportarResumen(); const ad = e.target.closest('#actualizar-dolar'); if (ad) { ad.disabled = true; ad.textContent = 'Actualizando…'; return traerHistoria(true); } const cm = e.target.closest('[data-comida]'); if (cm) return editarComida(D.comidas.find(c => c.id === cm.dataset.comida)); const al = e.target.closest('[data-alimento]'); if (al) return formAlimento(D.alimentos.find(a => a.id === al.dataset.alimento)); const dk = e.target.closest('[data-dia-kcal]'); if (dk) { diaKcal = dk.dataset.diaKcal; window.scrollTo(0, 0); return pintar().catch(fallo); } if (e.target.closest('#limite')) return cambiarLimite(); if (e.target.closest('#armar-rutina')) return pedirRutina(); if (e.target.closest('#gasto-mano')) return nuevoGasto(); const mc = e.target.closest('[data-mic]'); if (mc) return microfonoAca(mc.dataset.mic); const bc = e.target.closest('[data-borrar-comida]'); if (bc) return borrarComida(bc.dataset.borrarComida).catch(fallo); const pg = e.target.closest('[data-pago]'); if (pg) return anotarPago(pg.dataset.pago); const cb = e.target.closest('[data-cat]'); if (cb) { catSel = cb.dataset.cat; location.hash = 'categoria'; return; } const f = e.target.closest('.fila'); if (f?.dataset.id) detalle(f.dataset.id); });
 main.addEventListener('change', e => { if (e.target.id === 'foto' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; gastoDesdeFoto(f); } if (e.target.id === 'foto-comida' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; comidaDesdeFoto(f); } });
 for (const tipo of ['pointerdown', 'pointermove']) main.addEventListener(tipo, e => { if (e.target.closest('#graf-dolar')) verDiaDolar(e); });
 main.addEventListener('input', e => { if (e.target.id === 'q') { consulta = e.target.value; $('#resultados').innerHTML = resultadosBusqueda(); } if (e.target.id === 'qk') { consultaKcal = e.target.value; $('#res-kcal').innerHTML = resultadosKcal(); } });
