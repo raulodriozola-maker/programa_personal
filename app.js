@@ -1060,9 +1060,10 @@ const LISTAS_SALUD = {
 };
 const sumarDias = (f, n) => new Date(Date.parse(f) + n * 864e5).toISOString().slice(0, 10);
 const itemsSalud = q => (leerAjuste(LISTAS_SALUD[q].clave, []) || []).slice().sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')) || String(b.id).localeCompare(String(a.id)));
-function formSalud(q, x) {
+// previo: lo que leyó la foto (medicamento), para revisar antes de guardar
+function formSalud(q, x, previo) {
   const L = LISTAS_SALUD[q];
-  const cuerpo = L.campos.map(([k, t, a]) => Array.isArray(a) ? lista(k, t, a) : campo(k, t, a + ' maxlength="200"')).join('');
+  const cuerpo = (previo?.nota ? `<p class="sub">${esc(previo.nota)}</p>` : '') + L.campos.map(([k, t, a]) => Array.isArray(a) ? lista(k, t, a) : campo(k, t, a + ' maxlength="200"')).join('');
   const acciones = [['Guardar', f => {
     // se parte de lo que ya tenía (así un estudio no pierde sus valores ni su informe al corregir el nombre o la fecha)
     const todos = leerAjuste(L.clave, []) || [], nuevo = { ...(x || {}), id: x?.id || Date.now().toString(36) };
@@ -1075,7 +1076,28 @@ function formSalud(q, x) {
     if (tab === 'salud_estudio') location.hash = 'salud_estudios';
   }]);
   dialogo((x ? 'Editar ' : q === 'citas' ? 'Cita nueva' : 'Nuevo ') + (q === 'citas' && !x ? '' : L.titulo), cuerpo, acciones);
-  poner(x ? Object.fromEntries(L.campos.map(([k]) => [k, x[k] ?? ''])) : { estado: 'si' });
+  poner(x ? Object.fromEntries(L.campos.map(([k]) => [k, x[k] ?? ''])) : { estado: 'si', ...(previo || {}) });
+}
+// Medicamento desde una foto de la caja, el blíster o la receta: el asistente lee nombre, dosis y para qué; se revisa y se guarda. La foto no se guarda.
+async function medicamentoDesdeFoto(archivo) {
+  dialogo('Leyendo la caja…', '<p>Un momento, estoy leyendo el medicamento.</p>', []);
+  let r;
+  try {
+    if (PRUEBA) r = await new Promise(ok => setTimeout(() => ok({ nombre: 'Cozaar (losartán)', dosis: '50 mg', cuando: '', para: 'presión alta', nota: 'Inventado: en el modo de prueba no se mira la foto.' }), 900));
+    else {
+      const imagen = await achicarFoto(archivo);
+      if (Date.now() > ses.vence) await auth('refresh_token', { refresh_token: ses.refresh });
+      const res = await fetch(`${C.url}/functions/v1/bot?leer=medicamento`, { method: 'POST', headers: { apikey: C.anon, Authorization: 'Bearer ' + ses.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ imagen }) });
+      r = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(r.error || 'No se pudo leer la foto (' + res.status + ').');
+    }
+  } catch (x) {
+    dlg.close();
+    return dialogo('No se pudo leer', `<p class="alerta">${esc(x.message || 'Probá de nuevo.')}</p><p>Podés cargarlo a mano con el botón +.</p>`, []);
+  }
+  dlg.close();
+  const { nota, ...datos } = r;
+  formSalud('medicamentos', null, { ...Object.fromEntries(Object.entries(datos).filter(([, v]) => v)), nota: 'Lo leí de la foto. Revisalo y completá cuándo lo tomás antes de guardar.' + (nota ? ' ' + nota : '') });
 }
 const filaSalud = (q, x, izq, sub, der, extra = '', clase = '') => `<button class="fila" data-salud="${q}" data-id-salud="${esc(x.id)}"><span>${esc(izq)}<span class="sub">${esc(sub)}</span></span><span class="${clase}">${esc(der)}<span class="sub">${esc(extra)}</span></span></button>`;
 // Estudios con valores: [nombre, resultado, unidad, mínimo, máximo]. Fuera de rango = número por debajo del mínimo o arriba del máximo.
@@ -1205,7 +1227,8 @@ function vistaMedicamentos() {
   const l = itemsSalud('medicamentos'), ahora = l.filter(m => m.estado !== 'no'), antes = l.filter(m => m.estado === 'no');
   const f = m => filaSalud('medicamentos', m, m.nombre + (m.dosis ? ' ' + m.dosis : ''), [m.cuando, m.para].filter(Boolean).join(' · '),
     m.receta ? (m.receta < hoy() ? 'Receta vencida' : 'Receta hasta') : '', m.receta ? dia(m.receta) : '', m.receta && m.receta < sumarDias(hoy(), 7) && m.estado !== 'no' ? 'alerta' : '');
-  return (ahora.length ? '<h2>Los que tomo</h2>' + ahora.map(f).join('') : '<p class="vacio">No hay medicamentos cargados. Tocá + para agregar uno.</p>') +
+  return `<label class="forma-gasto" style="--t:var(--c-ej)"><span>📷</span><b>Foto de la caja</b><small>Sacale una foto a la caja o la receta y lo agrega</small><input id="foto-medicamento" type="file" accept="image/*" capture="environment" hidden></label>` +
+    (ahora.length ? '<h2>Los que tomo</h2>' + ahora.map(f).join('') : '<p class="vacio">No hay medicamentos cargados. Tocá + para agregar uno.</p>') +
     (antes.length ? '<h2>Ya no los tomo</h2>' + antes.map(f).join('') : '');
 }
 function vistaReservas() {
@@ -1719,7 +1742,7 @@ $('#irinicio').onclick = () => {
 $('#salir').onclick = () => pantallaClave();
 main.addEventListener('submit', e => { if (e.target.dataset.hablar) { e.preventDefault(); return anotarHablado(e.target.dataset.hablar, e.target.dicho.value); } if (e.target.id === 'decir') { e.preventDefault(); enviar(e.target.mensaje.value).catch(fallo); } });
 main.addEventListener('click', e => { const mu = e.target.closest('.musculos label'); if (mu && mu.querySelector('input').value === musculoVisto) { e.preventDefault(); musculoVisto = null; rutinaError = ''; return pintarEjercicios(); }const av = e.target.closest('[data-avisos]'); if (av) return avisosMails(av.dataset.avisos, av); const ej = e.target.closest('[data-ejemplo]'); if (ej) return enviar(ej.dataset.ejemplo).catch(fallo); const es = e.target.closest('[data-escribir]'); if (es) { const i = main.querySelector('[name=mensaje]'); i.value = es.dataset.escribir; i.focus(); return; } if (e.target.closest('[data-nueva]')) { charla = []; return pintar().catch(fallo); } if (e.target.closest('#mic')) return microfono().catch(fallo); if (e.target.closest('#exportar')) return exportarResumen(); const ad = e.target.closest('#actualizar-dolar'); if (ad) { ad.disabled = true; ad.textContent = 'Actualizando…'; return traerHistoria(true); } const cm = e.target.closest('[data-comida]'); if (cm) return editarComida(D.comidas.find(c => c.id === cm.dataset.comida)); const al = e.target.closest('[data-alimento]'); if (al) return formAlimento(D.alimentos.find(a => a.id === al.dataset.alimento)); const dk = e.target.closest('[data-dia-kcal]'); if (dk) { diaKcal = dk.dataset.diaKcal; window.scrollTo(0, 0); return pintar().catch(fallo); } if (e.target.closest('#limite')) return cambiarLimite(); if (e.target.closest('#armar-rutina')) return pedirRutina(); if (e.target.closest('#gasto-mano')) return nuevoGasto(); const mc = e.target.closest('[data-mic]'); if (mc) return microfonoAca(mc.dataset.mic); if (e.target.closest('#nuevo-biblio')) return formBiblio(); if (e.target.closest('#hacer-biblio')) return hacerBiblioteca(); const bb = e.target.closest('[data-biblio]'); if (bb) return formBiblio(biblioteca().find(x => x.id === bb.dataset.biblio)); if (e.target.closest('#salud-datos')) return editarSalud(); if (e.target.closest('#cita-nueva')) return formSalud('citas'); const imp = e.target.closest('[data-imprimir]'); if (imp) return imprimir(imp.dataset.imprimir); const wsp = e.target.closest('[data-whatsapp]'); if (wsp) return mandarWhatsapp(wsp.dataset.whatsapp); const est = e.target.closest('[data-estudio]'); if (est) { estSel = est.dataset.estudio; location.hash = 'salud_estudio'; return; } const fs = e.target.closest('[data-salud]'); if (fs) return formSalud(fs.dataset.salud, itemsSalud(fs.dataset.salud).find(x => x.id === fs.dataset.idSalud)); const bk = e.target.closest('[data-borrar-control]'); if (bk) return borrarControl(bk.dataset.borrarControl).catch(fallo); const bc = e.target.closest('[data-borrar-comida]'); if (bc) return borrarComida(bc.dataset.borrarComida).catch(fallo); const pg = e.target.closest('[data-pago]'); if (pg) return anotarPago(pg.dataset.pago); const cb = e.target.closest('[data-cat]'); if (cb) { catSel = cb.dataset.cat; location.hash = 'categoria'; return; } const f = e.target.closest('.fila'); if (f?.dataset.id) detalle(f.dataset.id); });
-main.addEventListener('change', e => { if (e.target.id === 'foto' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; gastoDesdeFoto(f); } if (e.target.id === 'foto-comida' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; comidaDesdeFoto(f); } if (e.target.classList.contains('foto-codigo') && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; alimentoDesdeCodigo(f).catch(fallo); } });
+main.addEventListener('change', e => { if (e.target.id === 'foto' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; gastoDesdeFoto(f); } if (e.target.id === 'foto-comida' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; comidaDesdeFoto(f); } if (e.target.id === 'foto-medicamento' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; medicamentoDesdeFoto(f).catch(fallo); } if (e.target.classList.contains('foto-codigo') && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; alimentoDesdeCodigo(f).catch(fallo); } });
 main.addEventListener('toggle', e => { const d = e.target; if (d.dataset?.abre) abiertos[d.open ? 'add' : 'delete'](d.dataset.abre); if (d.classList?.contains('mes-est') && mesesAbiertos) mesesAbiertos[d.open ? 'add' : 'delete'](d.dataset.mes); }, true);
 for (const tipo of ['pointerdown', 'pointermove']) main.addEventListener(tipo, e => { if (e.target.closest('#graf-dolar')) verDiaDolar(e); });
 main.addEventListener('input', e => { if (e.target.id === 'q') { consulta = e.target.value; $('#resultados').innerHTML = resultadosBusqueda(); } if (e.target.id === 'qk') { consultaKcal = e.target.value; $('#res-kcal').innerHTML = resultadosKcal(); } });
