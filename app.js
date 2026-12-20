@@ -1041,7 +1041,8 @@ function vistaEstudios() {
   const mes = f => new Intl.DateTimeFormat('es-UY', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(f + 'T12:00Z'));
   const grupos = []; for (const e of l) { const m = mes(e.fecha); const g = grupos.find(x => x[0] === m); g ? g[1].push(e) : grupos.push([m, [e]]); }
   return (l.length ? botonesCompartir('estudios') : '') + (avisos.length ? `<div class="alerta-salud"><b>⚠ Para mirar con tu médico</b><small>De tus estudios más nuevos, lo que salió fuera de lo normal</small>` +
-      avisos.map(([e, a]) => `<button data-estudio="${esc(e.id)}"><span>${esc(e.nombre)} · ${dia(e.fecha)}</span>${a.map(t => `<i>${esc(t)}</i>`).join('')}</button>`).join('') + '</div>' : '') +
+      // el valor alterado en rojo y, al lado, el normal en negrita para compararlo
+      avisos.map(([e, a]) => `<button data-estudio="${esc(e.id)}"><span>${esc(e.nombre)} · ${dia(e.fecha)}</span>${a.map(t => { const [mal, normal] = t.split(' · normal '); return `<i>${esc(mal)}${normal ? `<b class="normal-ref">Normal: ${esc(normal)}</b>` : ''}</i>`; }).join('')}</button>`).join('') + '</div>' : '') +
     (l.length ? grupos.map(([m, es], i) => {
       mesesAbiertos ??= new Set([m]);
       const conAviso = es.filter(e => avisosEstudio(e).length).length;

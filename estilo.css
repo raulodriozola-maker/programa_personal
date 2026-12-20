@@ -374,3 +374,4 @@ a.edad-ej b { color: var(--texto); font-size: 17px; }
   #hoja tr.mal td { color: #b91c1c; font-weight: 700; }
   #hoja tr { break-inside: avoid; }
 }
+.alerta-salud .normal-ref { display: block; color: var(--texto); font-weight: 700; font-size: 13px; margin-top: 1px; }
