@@ -1236,9 +1236,24 @@ const mmTxt = v => (Math.round(v * 10) / 10).toLocaleString('es-UY') + ' mm';
 const soloAuto = c => !!c && (c.solo_auto ?? /\b(san jorge|las minas|minas)\b/i.test(c.nombre || ''));
 const delCampo = id => soloAuto(camposClima().find(c => c.id === id)) ? [] : lluvias().filter(x => x.campo === id);
 const mmEntre = (id, desde, hasta) => delCampo(id).filter(x => x.fecha >= desde && x.fecha <= hasta).reduce((s, x) => s + Number(x.mm || 0), 0);
-const ORIGEN = { mano: 'a mano', foto: 'foto del medidor', auto: 'automático (Open-Meteo)', mail: 'por mail', radio: 'lista de la radio', diario: 'Durazno Digital (Jefatura)' };
+const ORIGEN = { mano: 'a mano', foto: 'foto del medidor', auto: 'automático (Open-Meteo)', mail: 'por mail', radio: 'lista de la radio', diario: 'Durazno Digital (Jefatura)', diario_ant: 'Durazno Digital (otra localidad)' };
 // Lluvias de Durazno Digital (Pluviómetro Departamental): una vez cada media hora al entrar a Clima. Lo medido por el usuario no se pisa.
 let diarioPedido = false;
+// Una sola vez: Las Minas no sale en las listas y toma el dato de Carlos Reyles, el pueblo más cercano (pedido del usuario). Después se cambia en «Editar campo».
+// Lo que hubiera de Durazno Digital de antes no era de Carlos Reyles: se guarda aparte y no cuenta.
+let ubicandoMinas = false;
+async function localidadLasMinas() {
+  const c = camposClima().find(x => /\blas minas\b/i.test(x.nombre || '') && !x.localidad_inicial);
+  if (!c || ubicandoMinas) return;
+  ubicandoMinas = true;
+  try {
+    if (!/^carlos reyles$/i.test(c.localidad || '') && lluvias().some(x => x.campo === c.id && x.origen === 'diario'))
+      await ponerAjuste('clima_lluvias', lluvias().map(x => x.campo === c.id && x.origen === 'diario' ? { ...x, origen: 'diario_ant' } : x));
+    await ponerAjuste('clima_campos', camposClima().map(x => x.id === c.id ? { ...x, localidad: 'Carlos Reyles', localidad_inicial: true } : x));
+    D.ajustes = await db.sel('ajustes'); // lo que sigue tiene que partir de lo recién guardado
+    pintarClima();
+  } finally { ubicandoMinas = false; }
+}
 async function traerLluviaDiario() {
   if (PRUEBA || diarioPedido || !camposClima().length) return;
   diarioPedido = true;
@@ -1253,7 +1268,7 @@ async function traerLluviaDiario() {
       for (const x of delDia) l.splice(l.indexOf(x), 1);
       l.push({ id: 'ld' + Date.now().toString(36) + nuevos, campo: n.campo, fecha: n.fecha, mm: Number(n.mm), origen: 'diario', nota: String(n.nota || '').slice(0, 80) }); nuevos++;
     }
-    if (nuevos) { await ponerAjuste('clima_lluvias', l); pintarClima(); }
+    if (nuevos) { await ponerAjuste('clima_lluvias', l); D.ajustes = await db.sel('ajustes'); pintarClima(); }
   } catch { /* sin conexión o el diario no contestó: se prueba la próxima vez */ }
   setTimeout(() => { diarioPedido = false; }, 1_800_000);
 }
@@ -1919,7 +1934,7 @@ async function pintar() {
   const campoVisto = tab === 'clima_campo' && camposClima().find(x => x.id === campoSel);
   if (campoVisto) traerAuto(campoVisto);
   if (tab === 'clima') camposClima().forEach(traerAuto); // para el pronóstico y la lluvia automática de cada tira
-  if (tab.startsWith('clima') && D.ajustes) traerLluviaDiario();
+  if (tab.startsWith('clima') && D.ajustes) localidadLasMinas().catch(() => {}).then(traerLluviaDiario);
   if (tab === 'noticias') traerNoticiasApp();
   document.body.dataset.pantalla = tab;
   $('#titulo').textContent = tab === 'categoria' ? catSel.split('|')[0] : campoVisto ? campoVisto.nombre : PANTALLAS[tab];
