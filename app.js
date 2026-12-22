@@ -1306,7 +1306,7 @@ function vistaClima() {
   const delMes = cs.map(c => [c, mmEntre(c.id, mesIni, h)]), mayor = Math.max(1, ...delMes.map(x => x[1]));
   const cargar = cs.length ? `<label class="forma-gasto" style="--t:var(--c-ing)"><span>📷</span><b>Foto del medidor</b><small>Sacale una foto al pluviómetro y el asistente lee los milímetros</small><input id="foto-lluvia" type="file" accept="image/*" capture="environment" hidden></label>` +
     `<button class="forma-gasto" id="lluvia-mano" style="--t:var(--c-debo)"><span>✍️</span><b>Cargarla a mano</b><small>Campo, día y milímetros</small></button>` : '';
-  const tiras = cs.map(c => `<button class="forma-gasto" data-campo="${esc(c.id)}" style="--t:var(--c-clima)"><span>🌧️</span><b>${esc(c.nombre)}</b><small>Hoy ${mmTxt(mmEntre(c.id, h, h))} · semana ${mmTxt(mmEntre(c.id, semana, h))} · mes ${mmTxt(mmEntre(c.id, mesIni, h))}</small></button>`).join('');
+  const tiras = cs.map(c => `<button class="forma-gasto" data-campo="${esc(c.id)}" style="--t:var(--c-clima)"><span>🌧️</span><b>${esc(c.nombre)}</b><i class="tira-mm"><em class="mm-hoy">Hoy<strong>${mmTxt(mmEntre(c.id, h, h))}</strong></em><em>Semana<strong>${mmTxt(mmEntre(c.id, semana, h))}</strong></em><em>Mes<strong>${mmTxt(mmEntre(c.id, mesIni, h))}</strong></em></i></button>`).join('');
   // dos pestañas: Lluvia (lo medido) y Pronóstico (los próximos 7 días de cada campo)
   const pestañas = cs.length ? `<div class="seg pestañas-clima">${[['lluvia', '🌧️ Lluvia'], ['pronostico', '🌤️ Pronóstico']].map(([v, t]) => `<label><input type="radio" name="vista-clima" value="${v}"${climaVista === v ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>` : '';
   if (cs.length && climaVista === 'pronostico') return pestañas + vistaPronostico(cs);
