@@ -1291,9 +1291,9 @@ async function traerAuto(c) {
   AUTO_PIDE[c.id] = q;
   if (typeof AUTO[c.id] !== 'object') AUTO[c.id] = 'cargando';
   const pedir = u => fetch(u).then(r => r.ok ? r.json() : null).catch(() => null);
-  // el mismo pedido de los últimos días trae también el pronóstico de los próximos 7 (lluvia, probabilidad, máx/mín y cómo va a estar)
+  // el pronóstico sale de Yr; el de Open-Meteo viene en el pedido de los últimos días y queda de respaldo por si Yr no contesta
   const qp = q.replace('daily=precipitation_sum', 'daily=precipitation_sum,precipitation_probability_max,temperature_2m_max,temperature_2m_min,weather_code');
-  const [viejo, nuevo] = await Promise.all([pedir(`https://archive-api.open-meteo.com/v1/archive?${q}&start_date=${sumarDias(hoy(), -380)}&end_date=${sumarDias(hoy(), -7)}`), pedir(`https://api.open-meteo.com/v1/forecast?${qp}&past_days=14&forecast_days=8`)]);
+  const [yr, viejo, nuevo] = await Promise.all([pedir(`https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=${Number(c.lat).toFixed(4)}&lon=${Number(c.lon).toFixed(4)}`), pedir(`https://archive-api.open-meteo.com/v1/archive?${q}&start_date=${sumarDias(hoy(), -380)}&end_date=${sumarDias(hoy(), -7)}`), pedir(`https://api.open-meteo.com/v1/forecast?${qp}&past_days=14&forecast_days=8`)]);
   if (AUTO_PIDE[c.id] !== q) return; // mientras tanto se cambió la ubicación: vale el otro pedido
   delete AUTO_PIDE[c.id];
   const antes = typeof AUTO[c.id] === 'object' ? AUTO[c.id] : null;
@@ -1305,11 +1305,44 @@ async function traerAuto(c) {
     if (nuevo) AUTO_VISTO[c.id] = { dia: hoy(), t: Date.now() };
   }
   const dd = nuevo?.daily;
-  PRON[c.id] = dd ? dd.time.map((f, i) => ({ f, mm: dd.precipitation_sum[i] ?? 0, prob: dd.precipitation_probability_max?.[i], max: dd.temperature_2m_max?.[i], min: dd.temperature_2m_min?.[i], cod: dd.weather_code?.[i] })).filter(p => p.f >= hoy()).slice(0, 7) : PRON[c.id] || null;
+  let py = null; try { py = yr && pronosticoYr(yr); } catch { /* respuesta rara: vale el respaldo */ }
+  const om = dd ? dd.time.map((f, i) => ({ f, mm: dd.precipitation_sum[i] ?? 0, prob: dd.precipitation_probability_max?.[i], max: dd.temperature_2m_max?.[i], min: dd.temperature_2m_min?.[i], cod: dd.weather_code?.[i] })).filter(p => p.f >= hoy()).slice(0, 7) : null;
+  if (py?.length || om) { PRON[c.id] = py?.length ? py : om; PRON_DE[c.id] = py?.length ? 'yr' : 'om'; }
   if ((tab === 'clima_campo' && campoSel === c.id) || tab === 'clima') pintarClima();
 }
-// ---------- Pronóstico de 7 días por campo (Open-Meteo, por la ubicación del campo) ----------
-const PRON = {};
+// ---------- Pronóstico de 7 días por campo (Yr, el servicio del tiempo de Noruega, por la ubicación del campo) ----------
+const PRON = {}, PRON_DE = {};
+// Yr da la lluvia por hora los primeros días y después cada 6 horas (y en el cambio se pisan): se reparte por hora para sumar bien cada día de Uruguay (UTC-3).
+function pronosticoYr(j) {
+  const H = 3_600_000, serie = j.properties.timeseries.map(x => ({ t: Date.parse(x.time), d: x.data })), lluvia = new Map(), dias = {};
+  const diaDe = t => new Date(t - 3 * H).toISOString().slice(0, 10), del = t => dias[diaDe(t)] ??= { mm: 0, horas: 0, temps: [], cielo: [] };
+  for (const { t, d } of serie) if (d.next_1_hours) lluvia.set(t, d.next_1_hours.details?.precipitation_amount || 0);
+  for (const { t, d } of serie) {
+    if (!d.next_6_hours) continue;
+    const hs = Array.from({ length: 6 }, (_, i) => t + i * H), faltan = hs.filter(h => !lluvia.has(h)); if (!faltan.length) continue;
+    const resto = Math.max(0, (d.next_6_hours.details?.precipitation_amount || 0) - hs.reduce((a, h) => a + (lluvia.get(h) || 0), 0));
+    faltan.forEach(h => lluvia.set(h, resto / faltan.length));
+  }
+  for (const [t, mm] of lluvia) { const x = del(t); x.mm += mm; x.horas++; }
+  for (const { t, d } of serie) {
+    const x = del(t), s6 = d.next_6_hours?.details || {}, cod = (d.next_1_hours || d.next_6_hours)?.summary?.symbol_code;
+    x.temps.push(d.instant.details.air_temperature);
+    if (!d.next_1_hours && diaDe(t) === diaDe(t + 5 * H)) x.temps.push(s6.air_temperature_max, s6.air_temperature_min);
+    if (cod) x.cielo.push([new Date(t - 3 * H).getUTCHours(), cod]);
+  }
+  return Object.entries(dias).filter(([f, x]) => f >= hoy() && (f === hoy() || x.horas >= 20)).sort(([a], [b]) => a.localeCompare(b)).slice(0, 7).map(([f, x]) => {
+    const ts = x.temps.filter(v => v != null), mm = Math.round(x.mm * 10) / 10;
+    return { f, mm, max: ts.length ? Math.max(...ts) : null, min: ts.length ? Math.min(...ts) : null, cod: cieloYr(x.cielo, mm) };
+  });
+}
+// El dibujo del día: con lluvia manda la lluvia (o la tormenta); si no, el cielo del mediodía. Devuelve los mismos códigos que usa cieloDe.
+function cieloYr(cielo, mm) {
+  const hay = r => cielo.some(([, c]) => r.test(c));
+  if (mm >= 1) return hay(/thunder/) ? 95 : hay(/snow|sleet/) ? 71 : hay(/heavyrain/) ? 65 : hay(/showers/) ? 80 : 61;
+  if (!cielo.length) return null;
+  const c = cielo.slice().sort((a, b) => Math.abs(a[0] - 13) - Math.abs(b[0] - 13))[0][1];
+  return /^clearsky/.test(c) ? 0 : /^(fair|partlycloudy)/.test(c) ? 2 : /^cloudy/.test(c) ? 3 : /^fog/.test(c) ? 45 : 51;
+}
 const cieloDe = c => c == null ? ['', ''] : c === 0 ? ['☀️', 'despejado'] : c <= 2 ? ['🌤️', 'algo nublado'] : c === 3 ? ['☁️', 'nublado'] : c <= 48 ? ['🌫️', 'niebla'] : c <= 57 ? ['🌦️', 'llovizna'] : c <= 67 ? ['🌧️', 'lluvia'] : c <= 77 ? ['❄️', 'nieve'] : c <= 82 ? ['🌧️', 'chaparrones'] : c <= 86 ? ['❄️', 'nieve'] : ['⛈️', 'tormenta'];
 const diaCorto = f => f === hoy() ? 'Hoy' : f === sumarDias(hoy(), 1) ? 'Mañ.' : new Intl.DateTimeFormat('es-UY', { weekday: 'short', timeZone: 'UTC' }).format(new Date(f + 'T12:00Z')).replace('.', '');
 // «Lluvia el jueves (15 mm)» o «Sin lluvia los próximos 7 días»: lo que va en la tira del campo
@@ -1330,7 +1363,8 @@ function vistaPronostico(cs) {
   const pestañas = cs.length > 1 ? `<label class="elegir-campo">Campo<select name="pron-campo">${cs.map(x => `<option value="${esc(x.id)}"${x.id === c.id ? ' selected' : ''}>${esc(x.nombre)}${conUbicacion(x) ? '' : ' (sin ubicación)'}</option>`).join('')}</select></label>` : `<h2>${esc(c.nombre)}</h2>`;
   if (!conUbicacion(c)) return pestañas + `<button class="forma-gasto" data-ubicar="${esc(c.id)}" style="--t:var(--c-me)"><span>📍</span><b>Poner ubicación</b><small>${esc(c.nombre)} no tiene ubicación. Ponésela y te muestro su pronóstico de 7 días.</small></button>`;
   return pestañas + (frasePronostico(c) ? `<p class="pron-frase">${esc(frasePronostico(c).replace('Pronóstico: ', ''))}</p>` : '') + cajaPronostico(c) +
-    '<p class="sub nota">Pronóstico de Open-Meteo para la ubicación del lugar. Debajo de las temperaturas: los milímetros de lluvia esperados en el día (en azul) y la probabilidad de que llueva.</p>';
+    (PRON_DE[c.id] === 'om' ? '<p class="sub nota">Yr no contestó: por ahora este pronóstico es de Open-Meteo. Debajo de las temperaturas: los milímetros de lluvia esperados en el día (en azul) y la probabilidad de que llueva.</p>'
+      : '<p class="sub nota">Pronóstico de <a href="https://www.yr.no" target="_blank" rel="noopener">Yr</a> (MET Norway, <a href="https://creativecommons.org/licenses/by/4.0/deed.es" target="_blank" rel="noopener">CC BY 4.0</a>, sumado por día) para la ubicación del lugar. Debajo de las temperaturas: los milímetros de lluvia esperados (en azul). Lo de hoy es desde ahora hasta la medianoche.</p>');
 }
 function cajaPronostico(c) {
   if (!conUbicacion(c)) return '';
@@ -1403,7 +1437,7 @@ const leerUbicacion = t => { const m = String(t || '').match(/(-?\d{1,2}\.\d+)\s
 function formCampo(c) {
   dialogo(c ? 'Editar campo' : 'Campo nuevo', campo('nombre', 'Nombre', 'required maxlength="60" placeholder="Ej.: San Luis"') +
     campo('ubicacion', 'Ubicación (opcional)', 'placeholder="Enlace de Google Maps o -34.77, -55.60"') +
-    '<button type="button" class="exportar" id="ubicacion-aqui">📍 Estoy en el campo: usar mi ubicación</button><p class="sub">Si no estás en el campo: en Google Maps mantené apretado el dedo sobre el campo, tocá «Compartir», copiá el enlace y pegalo arriba (o los dos números, ej.: -34.7712, -55.6034).</p><p class="sub">Con la ubicación traigo sola la lluvia de esa zona y el pronóstico (Open-Meteo).</p>' +
+    '<button type="button" class="exportar" id="ubicacion-aqui">📍 Estoy en el campo: usar mi ubicación</button><p class="sub">Si no estás en el campo: en Google Maps mantené apretado el dedo sobre el campo, tocá «Compartir», copiá el enlace y pegalo arriba (o los dos números, ej.: -34.7712, -55.6034).</p><p class="sub">Con la ubicación traigo sola la lluvia de esa zona (Open-Meteo) y el pronóstico (Yr).</p>' +
     campo('localidad', 'Localidad en las listas de lluvia (opcional)', 'maxlength="60" placeholder="Ej.: San Jorge, Ciudad Durazno"') +
     '<p class="sub">Como aparece en las listas de la radio o de la Jefatura. Vacío = el nombre del campo.</p>' +
     `<label class="tema-not"><input type="checkbox" name="solo_auto"${soloAuto(c) ? ' checked' : ''}> Solo lluvia automática (no hay medidor)</label>`,
@@ -1419,7 +1453,7 @@ function formCampo(c) {
       }
       if (u && !pos) throw new Error('No entendí la ubicación. Pegá el enlace de Google Maps o los dos números (latitud, longitud).');
       const nuevo = { ...(c || {}), id: c?.id || 'cp' + Date.now().toString(36), nombre: f.nombre.trim(), lat: pos?.lat ?? null, lon: pos?.lon ?? null, localidad: String(f.localidad || '').trim().slice(0, 60) || null, solo_auto: !!f.solo_auto };
-      delete AUTO[nuevo.id]; delete PRON[nuevo.id];
+      delete AUTO[nuevo.id]; delete PRON[nuevo.id]; delete PRON_DE[nuevo.id];
       return ponerAjuste('clima_campos', [...camposClima().filter(x => x.id !== nuevo.id), nuevo]);
     }, 'si'], ...(c ? [['Borrar', async () => {
       const n = lluvias().filter(x => x.campo === c.id).length;
@@ -2350,7 +2384,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') return marcarUso();
   vencida() ? pantallaClave() : pintar().catch(fallo); // al volver, muestra lo que se cargó por Telegram
 });
-// Con Clima abierto se actualiza solo: Open-Meteo cada una hora y Durazno Digital cada media (cada función sabe si ya le toca)
+// Con Clima abierto se actualiza solo: Open-Meteo y Yr cada una hora y Durazno Digital cada media (cada función sabe si ya le toca)
 setInterval(() => {
   if (!tab.startsWith('clima') || !D.ajustes || document.visibilityState !== 'visible' || dlg.open || (!PRUEBA && (!ses || vencida()))) return;
   camposClima().forEach(traerAuto);
