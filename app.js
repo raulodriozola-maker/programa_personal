@@ -1157,7 +1157,8 @@ function vistaNoticias() {
     const cuando = !f ? '' : f === h || f === ayer ? HORA_UY.format(new Date(n.fecha)) : dia(f).slice(0, 5);
     return cab + `<a class="fila noticia" href="${esc(n.link)}" target="_blank" rel="noopener noreferrer"><span>${esc(n.titulo)}<span class="sub">${esc([n.fuente, cuando, noticiasTema ? '' : n.tema].filter(Boolean).join(' · '))}</span></span></a>`;
   }).join('');
-  return acg + buscador + resumen + chips + (lista || '<p class="vacio">No hay noticias de este tema en los últimos 7 días.</p>') +
+  return acg + buscador + resumen + chips + (lista || `<p class="vacio">No hay noticias de este tema ${(d.propios || []).includes(noticiasTema) ? 'en el último mes' : 'en la última semana'}.</p>`) +
+    (noticiasTema && (d.propios || []).includes(noticiasTema) && lista ? '<p class="sub nota">Tus temas propios muestran el último mes; los de siempre, la última semana.</p>' : '') +
     (noticiasError ? `<p class="alerta">${esc(noticiasError)}</p>` : '') +
     `<div class="atajos"><button class="exportar" id="noticias-actualizar">${pidiendoNot ? 'Actualizando…' : '↻ Actualizar'}</button><button class="exportar" id="noticias-temas">✎ Mis temas</button></div>`;
 }
@@ -1250,14 +1251,49 @@ async function traerAuto(c) {
   AUTO[c.id] = 'cargando';
   const q = `latitude=${c.lat}&longitude=${c.lon}&daily=precipitation_sum&timezone=America%2FMontevideo`;
   const pedir = u => fetch(u).then(r => r.ok ? r.json() : null).catch(() => null);
-  const [viejo, nuevo] = await Promise.all([pedir(`https://archive-api.open-meteo.com/v1/archive?${q}&start_date=${sumarDias(hoy(), -380)}&end_date=${sumarDias(hoy(), -7)}`), pedir(`https://api.open-meteo.com/v1/forecast?${q}&past_days=14&forecast_days=1`)]);
+  // el mismo pedido de los últimos días trae también el pronóstico de los próximos 7 (lluvia, probabilidad, máx/mín y cómo va a estar)
+  const qp = q.replace('daily=precipitation_sum', 'daily=precipitation_sum,precipitation_probability_max,temperature_2m_max,temperature_2m_min,weather_code');
+  const [viejo, nuevo] = await Promise.all([pedir(`https://archive-api.open-meteo.com/v1/archive?${q}&start_date=${sumarDias(hoy(), -380)}&end_date=${sumarDias(hoy(), -7)}`), pedir(`https://api.open-meteo.com/v1/forecast?${qp}&past_days=14&forecast_days=8`)]);
   if (!viejo && !nuevo) AUTO[c.id] = 'error';
   else {
     const m = {};
     for (const d of [viejo, nuevo]) (d?.daily?.time || []).forEach((f, i) => { const v = d.daily.precipitation_sum[i]; if (v != null && f < hoy()) m[f] = v; });
     AUTO[c.id] = m;
   }
-  if (tab === 'clima_campo' && campoSel === c.id) pintarClima();
+  const dd = nuevo?.daily;
+  PRON[c.id] = dd ? dd.time.map((f, i) => ({ f, mm: dd.precipitation_sum[i] ?? 0, prob: dd.precipitation_probability_max?.[i], max: dd.temperature_2m_max?.[i], min: dd.temperature_2m_min?.[i], cod: dd.weather_code?.[i] })).filter(p => p.f >= hoy()).slice(0, 7) : null;
+  if ((tab === 'clima_campo' && campoSel === c.id) || tab === 'clima') pintarClima();
+}
+// ---------- Pronóstico de 7 días por campo (Open-Meteo, por la ubicación del campo) ----------
+const PRON = {};
+const cieloDe = c => c == null ? ['', ''] : c === 0 ? ['☀️', 'despejado'] : c <= 2 ? ['🌤️', 'algo nublado'] : c === 3 ? ['☁️', 'nublado'] : c <= 48 ? ['🌫️', 'niebla'] : c <= 57 ? ['🌦️', 'llovizna'] : c <= 67 ? ['🌧️', 'lluvia'] : c <= 77 ? ['❄️', 'nieve'] : c <= 82 ? ['🌧️', 'chaparrones'] : c <= 86 ? ['❄️', 'nieve'] : ['⛈️', 'tormenta'];
+const diaCorto = f => f === hoy() ? 'Hoy' : f === sumarDias(hoy(), 1) ? 'Mañ.' : new Intl.DateTimeFormat('es-UY', { weekday: 'short', timeZone: 'UTC' }).format(new Date(f + 'T12:00Z')).replace('.', '');
+// «Lluvia el jueves (15 mm)» o «Sin lluvia los próximos 7 días»: lo que va en la tira del campo
+function frasePronostico(c) {
+  const p = PRON[c.id]; if (!p?.length) return '';
+  const lluvia = p.filter(x => x.mm >= 1);
+  if (!lluvia.length) return 'Pronóstico: sin lluvia los próximos 7 días';
+  const prim = lluvia[0], tot = lluvia.reduce((s, x) => s + x.mm, 0), nd = prim.f === hoy() ? 'hoy' : prim.f === sumarDias(hoy(), 1) ? 'mañana' : 'el ' + NOMBRE_DIA(prim.f);
+  return `Pronóstico: lluvia ${nd} (${mmTxt(prim.mm)})${lluvia.length > 1 ? ` · ${mmTxt(tot)} en 7 días` : ''}`;
+}
+let climaVista = 'lluvia';
+// Pestaña Pronóstico: cada campo con su frase y los 7 días
+function vistaPronostico(cs) {
+  const con = cs.filter(conUbicacion), sin = cs.filter(c => !conUbicacion(c));
+  return con.map(c => `<h2>${esc(c.nombre)}</h2>` + (frasePronostico(c) ? `<p class="pron-frase">${esc(frasePronostico(c).replace('Pronóstico: ', ''))}</p>` : '') + cajaPronostico(c)).join('') +
+    (sin.length ? `<p class="sub nota">Sin ubicación, no puedo darte el pronóstico de: ${esc(sin.map(c => c.nombre).join(', '))}. Ponésela entrando al campo y tocando «✎ Editar campo».</p>` : '') +
+    (con.length ? '<p class="sub nota">Pronóstico de Open-Meteo para la ubicación de cada campo. Debajo de las temperaturas: los milímetros de lluvia esperados en el día (en azul) y la probabilidad de que llueva.</p>' : '');
+}
+function cajaPronostico(c) {
+  if (!conUbicacion(c)) return '';
+  const p = PRON[c.id];
+  if (!p) return AUTO[c.id] === 'error' ? '<p class="sub nota alerta">No se pudo traer el pronóstico. Probá más tarde.</p>' : '<p class="sub nota">Buscando el pronóstico…</p>';
+  return `<div class="pron">` + p.map(x => {
+    const [ic, txt] = cieloDe(x.cod);
+    return `<div class="pron-dia${x.mm >= 1 ? ' llueve' : ''}" title="${esc(txt)}"><small>${esc(diaCorto(x.f))}</small><span class="pron-ic" aria-label="${esc(txt)}">${ic}</span>` +
+      `<b>${x.max != null ? Math.round(x.max) + '°' : ''}</b><small>${x.min != null ? Math.round(x.min) + '°' : ''}</small>` +
+      `<span class="pron-mm">${x.mm >= 0.5 ? Math.round(x.mm) || '&lt;1' : '—'}</span>${x.prob != null && x.mm >= 0.5 ? `<small>${x.prob}%</small>` : ''}</div>`;
+  }).join('') + '</div>';
 }
 const pintarClima = () => { if (tab.startsWith('clima')) { const y = window.scrollY; main.innerHTML = (PRUEBA ? '<div class="prueba">MODO DE PRUEBA: datos inventados, no se guardan.</div>' : '') + VISTAS[tab](); window.scrollTo(0, y); } };
 function vistaClima() {
@@ -1267,7 +1303,10 @@ function vistaClima() {
   const cargar = cs.length ? `<label class="forma-gasto" style="--t:var(--c-ing)"><span>📷</span><b>Foto del medidor</b><small>Sacale una foto al pluviómetro y el asistente lee los milímetros</small><input id="foto-lluvia" type="file" accept="image/*" capture="environment" hidden></label>` +
     `<button class="forma-gasto" id="lluvia-mano" style="--t:var(--c-debo)"><span>✍️</span><b>Cargarla a mano</b><small>Campo, día y milímetros</small></button>` : '';
   const tiras = cs.map(c => `<button class="forma-gasto" data-campo="${esc(c.id)}" style="--t:var(--c-clima)"><span>🌧️</span><b>${esc(c.nombre)}</b><small>Hoy ${mmTxt(mmEntre(c.id, h, h))} · semana ${mmTxt(mmEntre(c.id, semana, h))} · mes ${mmTxt(mmEntre(c.id, mesIni, h))}</small></button>`).join('');
-  return (cs.length ? '<h2>Cargar lluvia</h2>' + cargar + '<h2>Mis campos</h2>' + tiras : '<p class="vacio">Todavía no tenés campos. Agregá el primero con «Campo nuevo».</p>') +
+  // dos pestañas: Lluvia (lo medido) y Pronóstico (los próximos 7 días de cada campo)
+  const pestañas = cs.length ? `<div class="seg pestañas-clima">${[['lluvia', '🌧️ Lluvia'], ['pronostico', '🌤️ Pronóstico']].map(([v, t]) => `<label><input type="radio" name="vista-clima" value="${v}"${climaVista === v ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>` : '';
+  if (cs.length && climaVista === 'pronostico') return pestañas + vistaPronostico(cs);
+  return pestañas + (cs.length ? '<h2>Cargar lluvia</h2>' + cargar + '<h2>Mis campos</h2>' + tiras : '<p class="vacio">Todavía no tenés campos. Agregá el primero con «Campo nuevo».</p>') +
     (cs.length > 1 ? `<h2>Lluvia de ${nombreMes(h.slice(0, 7))} por campo</h2>` + delMes.map(([c, v]) => `<button class="fila cat" data-campo="${esc(c.id)}"><span>${esc(c.nombre)}<i class="barra"><b style="width:${Math.max(3, Math.round(v / mayor * 100))}%"></b></i></span><span>${mmTxt(v)}</span></button>`).join('') : '') +
     `<button class="forma-gasto" id="campo-nuevo" style="--t:var(--c-me)"><span>➕</span><b>Campo nuevo</b><small>Nombre y ubicación (para traer la lluvia automática de esa zona)</small></button>`;
 }
@@ -1377,6 +1416,7 @@ main.addEventListener('click', e => {
   if (e.target.closest('#usar-auto')) return usarAuto().catch(fallo);
 });
 main.addEventListener('change', e => {
+  if (e.target.name === 'vista-clima') { climaVista = e.target.value; pintarClima(); }
   if (e.target.name === 'periodo-clima') { periodoClima = e.target.value; pintarClima(); }
   if (e.target.id === 'mes-clima' && e.target.value) { mesClima = e.target.value; pintarClima(); }
   if (e.target.id === 'foto-lluvia' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; lluviaDesdeFoto(f).catch(fallo); }
@@ -1829,6 +1869,7 @@ async function pintar() {
   if (tab === 'asistente') traerMails();
   const campoVisto = tab === 'clima_campo' && camposClima().find(x => x.id === campoSel);
   if (campoVisto) traerAuto(campoVisto);
+  if (tab === 'clima') camposClima().forEach(traerAuto); // para el pronóstico de cada tira
   if (tab === 'noticias') traerNoticiasApp();
   document.body.dataset.pantalla = tab;
   $('#titulo').textContent = tab === 'categoria' ? catSel.split('|')[0] : campoVisto ? campoVisto.nombre : PANTALLAS[tab];

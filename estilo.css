@@ -467,3 +467,14 @@ body[data-pantalla="noticias"] { --sec: var(--c-noticias); }
 .buscar-not .fila-buscar input { flex: 1; min-width: 0; margin: 0; }
 .buscar-not .fila-buscar button { flex: none; padding: 0 16px; border: 0; border-radius: 12px; background: var(--t); color: var(--sobre); font: inherit; font-weight: 700; }
 #guardar-busqueda:disabled { opacity: .6; }
+/* Pronóstico de 7 días del campo */
+.pron { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-bottom: 14px; padding: 10px 6px; background: var(--caja); border: 1px solid var(--linea); border-radius: 16px; box-shadow: var(--sombra); }
+.pron-dia { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 0; border-radius: 10px; text-align: center; }
+.pron-dia.llueve { background: color-mix(in srgb, var(--c-clima) 12%, var(--caja)); }
+.pron-dia small { font-size: 11px; color: var(--suave); text-transform: capitalize; }
+.pron-dia b { font-size: 14px; font-variant-numeric: tabular-nums; }
+.pron-ic { font-size: 20px; line-height: 1.3; }
+.pron-mm { font-size: 11px; font-weight: 700; color: var(--c-clima); white-space: nowrap; }
+.pron-dia:not(.llueve) .pron-mm { color: var(--suave); font-weight: 400; }
+.pron-frase { margin: -2px 2px 8px; color: var(--c-clima); font-weight: 600; font-size: 14px; }
+.pestañas-clima { margin-bottom: 14px; }
