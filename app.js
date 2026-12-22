@@ -1234,7 +1234,25 @@ const lluvias = () => leerAjuste('clima_lluvias', []) || [];
 const mmTxt = v => (Math.round(v * 10) / 10).toLocaleString('es-UY') + ' mm';
 const delCampo = id => lluvias().filter(x => x.campo === id);
 const mmEntre = (id, desde, hasta) => delCampo(id).filter(x => x.fecha >= desde && x.fecha <= hasta).reduce((s, x) => s + Number(x.mm || 0), 0);
-const ORIGEN = { mano: 'a mano', foto: 'foto del medidor', auto: 'automático (Open-Meteo)', mail: 'por mail' };
+const ORIGEN = { mano: 'a mano', foto: 'foto del medidor', auto: 'automático (Open-Meteo)', mail: 'por mail', radio: 'lista de la radio', diario: 'Durazno Digital (Jefatura)' };
+// Lluvias de Durazno Digital (Pluviómetro Departamental): una vez cada media hora al entrar a Clima. Lo medido por el usuario no se pisa.
+let diarioPedido = false;
+async function traerLluviaDiario() {
+  if (PRUEBA || diarioPedido || !camposClima().length) return;
+  diarioPedido = true;
+  try {
+    const { registros = [] } = await pedirAsistente({}, 'lluvia_diario');
+    const l = [...lluvias()]; let nuevos = 0;
+    for (const n of registros) {
+      const delDia = l.filter(x => x.campo === n.campo && x.fecha === n.fecha);
+      if (delDia.some(x => !x.origen || x.origen === 'mano' || x.origen === 'foto') || delDia.some(x => x.origen === 'diario' && Number(x.mm) === Number(n.mm))) continue;
+      for (const x of delDia) l.splice(l.indexOf(x), 1);
+      l.push({ id: 'ld' + Date.now().toString(36) + nuevos, campo: n.campo, fecha: n.fecha, mm: Number(n.mm), origen: 'diario', nota: String(n.nota || '').slice(0, 80) }); nuevos++;
+    }
+    if (nuevos) { await ponerAjuste('clima_lluvias', l); pintarClima(); }
+  } catch { /* sin conexión o el diario no contestó: se prueba la próxima vez */ }
+  setTimeout(() => { diarioPedido = false; }, 1_800_000);
+}
 const finDeMes = m => { const [a, b] = m.split('-').map(Number); return m + '-' + String(new Date(Date.UTC(a, b, 0)).getUTCDate()).padStart(2, '0'); };
 const conUbicacion = c => c && c.lat != null && c.lon != null;
 // Semana = últimos 7 días; Mes = el mes elegido, día por día; Año = últimos 12 meses
@@ -1276,7 +1294,7 @@ function frasePronostico(c) {
   const prim = lluvia[0], tot = lluvia.reduce((s, x) => s + x.mm, 0), nd = prim.f === hoy() ? 'hoy' : prim.f === sumarDias(hoy(), 1) ? 'mañana' : 'el ' + NOMBRE_DIA(prim.f);
   return `Pronóstico: lluvia ${nd} (${mmTxt(prim.mm)})${lluvia.length > 1 ? ` · ${mmTxt(tot)} en 7 días` : ''}`;
 }
-let climaVista = 'lluvia';
+let climaVista = 'lluvia', tiraPeriodo = 'semana';
 // Pestaña Pronóstico: cada campo con su frase y los 7 días
 // Una pestaña por lugar (Casa, San Jorge…): se ve uno a la vez
 let pronCampo = null;
@@ -1306,13 +1324,16 @@ function vistaClima() {
   const delMes = cs.map(c => [c, mmEntre(c.id, mesIni, h)]), mayor = Math.max(1, ...delMes.map(x => x[1]));
   const cargar = cs.length ? `<label class="forma-gasto" style="--t:var(--c-ing)"><span>📷</span><b>Foto del medidor</b><small>Sacale una foto al pluviómetro y el asistente lee los milímetros</small><input id="foto-lluvia" type="file" accept="image/*" capture="environment" hidden></label>` +
     `<button class="forma-gasto" id="lluvia-mano" style="--t:var(--c-debo)"><span>✍️</span><b>Cargarla a mano</b><small>Campo, día y milímetros</small></button>` : '';
-  const tiras = cs.map(c => `<button class="forma-gasto" data-campo="${esc(c.id)}" style="--t:var(--c-clima)"><span>🌧️</span><b>${esc(c.nombre)}</b><i class="tira-mm"><em class="mm-hoy">Hoy<strong>${mmTxt(mmEntre(c.id, h, h))}</strong></em><em>Semana<strong>${mmTxt(mmEntre(c.id, semana, h))}</strong></em><em>Mes<strong>${mmTxt(mmEntre(c.id, mesIni, h))}</strong></em></i></button>`).join('');
+  // recuadros: hoy, lo medido y lo automático del período elegido arriba (Semana = últimos 7 días, Mes = este mes)
+  const desdeT = tiraPeriodo === 'mes' ? mesIni : semana;
+  const filtro = cs.length ? `<div class="seg filtro-tiras">${[['semana', 'Semana'], ['mes', 'Mes']].map(([v, t]) => `<label><input type="radio" name="tira-periodo" value="${v}"${tiraPeriodo === v ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>` : '';
+  const tiras = cs.map(c => { const au = autoEntre(c.id, desdeT, h); return `<button class="forma-gasto" data-campo="${esc(c.id)}" style="--t:var(--c-clima)"><span>🌧️</span><b>${esc(c.nombre)}</b><i class="tira-mm"><em class="mm-hoy">Hoy<strong>${mmTxt(mmEntre(c.id, h, h))}</strong></em><em>Medido<strong>${mmTxt(mmEntre(c.id, desdeT, h))}</strong></em><em class="mm-auto">Automático<strong>${au == null ? (conUbicacion(c) ? '…' : '—') : mmTxt(au)}</strong></em></i></button>`; }).join('');
   // dos pestañas: Lluvia (lo medido) y Pronóstico (los próximos 7 días de cada campo)
   const pestañas = cs.length ? `<div class="seg pestañas-clima">${[['lluvia', '🌧️ Lluvia'], ['pronostico', '🌤️ Pronóstico']].map(([v, t]) => `<label><input type="radio" name="vista-clima" value="${v}"${climaVista === v ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>` : '';
   if (cs.length && climaVista === 'pronostico') return pestañas + vistaPronostico(cs);
   const nuevo = `<button class="forma-gasto" id="campo-nuevo" style="--t:var(--c-me)"><span>➕</span><b>Campo nuevo</b><small>Nombre y ubicación (para traer la lluvia automática de esa zona)</small></button>`;
   // arriba los campos (ubicaciones), después las formas de cargar la lluvia (pedido del usuario)
-  return pestañas + (cs.length ? '<h2>Mis campos</h2>' + tiras + nuevo + '<h2>Cargar lluvia</h2>' + cargar : '<p class="vacio">Todavía no tenés campos. Agregá el primero con «Campo nuevo».</p>' + nuevo) +
+  return pestañas + (cs.length ? '<h2>Mis campos</h2>' + filtro + tiras + nuevo + '<h2>Cargar lluvia</h2>' + cargar : '<p class="vacio">Todavía no tenés campos. Agregá el primero con «Campo nuevo».</p>' + nuevo) +
     (cs.length > 1 ? `<h2>Lluvia de ${nombreMes(h.slice(0, 7))} por campo</h2>` + delMes.map(([c, v]) => `<button class="fila cat" data-campo="${esc(c.id)}"><span>${esc(c.nombre)}<i class="barra"><b style="width:${Math.max(3, Math.round(v / mayor * 100))}%"></b></i></span><span>${mmTxt(v)}</span></button>`).join('') : '');
 }
 // Barras del período: lo medido (azul) y una raya naranja con lo automático. Tocar una barra muestra el detalle abajo.
@@ -1354,7 +1375,9 @@ const leerUbicacion = t => { const m = String(t || '').match(/(-?\d{1,2}\.\d+)\s
 function formCampo(c) {
   dialogo(c ? 'Editar campo' : 'Campo nuevo', campo('nombre', 'Nombre', 'required maxlength="60" placeholder="Ej.: San Luis"') +
     campo('ubicacion', 'Ubicación (opcional)', 'placeholder="Enlace de Google Maps o -34.77, -55.60"') +
-    '<button type="button" class="exportar" id="ubicacion-aqui">📍 Estoy en el campo: usar mi ubicación</button><p class="sub">Si no estás en el campo: en Google Maps mantené apretado el dedo sobre el campo, tocá «Compartir», copiá el enlace y pegalo arriba (o los dos números, ej.: -34.7712, -55.6034).</p><p class="sub">Con la ubicación traigo sola la lluvia de esa zona y el pronóstico (Open-Meteo).</p>',
+    '<button type="button" class="exportar" id="ubicacion-aqui">📍 Estoy en el campo: usar mi ubicación</button><p class="sub">Si no estás en el campo: en Google Maps mantené apretado el dedo sobre el campo, tocá «Compartir», copiá el enlace y pegalo arriba (o los dos números, ej.: -34.7712, -55.6034).</p><p class="sub">Con la ubicación traigo sola la lluvia de esa zona y el pronóstico (Open-Meteo).</p>' +
+    campo('localidad', 'Localidad en las listas de lluvia (opcional)', 'maxlength="60" placeholder="Ej.: San Jorge, Ciudad Durazno"') +
+    '<p class="sub">Como aparece en las listas de la radio o de la Jefatura. Vacío = el nombre del campo.</p>',
     [['Guardar', async f => {
       const u = String(f.ubicacion || '').trim();
       let pos = u ? leerUbicacion(u) : null;
@@ -1366,7 +1389,7 @@ function formCampo(c) {
         $('#err').textContent = '';
       }
       if (u && !pos) throw new Error('No entendí la ubicación. Pegá el enlace de Google Maps o los dos números (latitud, longitud).');
-      const nuevo = { ...(c || {}), id: c?.id || 'cp' + Date.now().toString(36), nombre: f.nombre.trim(), lat: pos?.lat ?? null, lon: pos?.lon ?? null };
+      const nuevo = { ...(c || {}), id: c?.id || 'cp' + Date.now().toString(36), nombre: f.nombre.trim(), lat: pos?.lat ?? null, lon: pos?.lon ?? null, localidad: String(f.localidad || '').trim().slice(0, 60) || null };
       delete AUTO[nuevo.id];
       return ponerAjuste('clima_campos', [...camposClima().filter(x => x.id !== nuevo.id), nuevo]);
     }, 'si'], ...(c ? [['Borrar', async () => {
@@ -1376,7 +1399,7 @@ function formCampo(c) {
       await ponerAjuste('clima_campos', camposClima().filter(x => x.id !== c.id));
       campoSel = null; location.hash = 'clima';
     }]] : [])]);
-  poner(c ? { nombre: c.nombre, ubicacion: conUbicacion(c) ? `${c.lat}, ${c.lon}` : '' } : {});
+  poner(c ? { nombre: c.nombre, ubicacion: conUbicacion(c) ? `${c.lat}, ${c.lon}` : '', localidad: c.localidad || '' } : {});
 }
 // previo: lo que leyó la foto del medidor, para revisar antes de guardar
 function formLluvia(x, campoId, previo) {
@@ -1431,6 +1454,7 @@ main.addEventListener('click', e => {
 });
 main.addEventListener('change', e => {
   if (e.target.name === 'vista-clima') { climaVista = e.target.value; pintarClima(); }
+  if (e.target.name === 'tira-periodo') { tiraPeriodo = e.target.value; pintarClima(); }
   if (e.target.name === 'pron-campo') { pronCampo = e.target.value; pintarClima(); }
   if (e.target.name === 'periodo-clima') { periodoClima = e.target.value; pintarClima(); }
   if (e.target.id === 'mes-clima' && e.target.value) { mesClima = e.target.value; pintarClima(); }
@@ -1884,7 +1908,8 @@ async function pintar() {
   if (tab === 'asistente') traerMails();
   const campoVisto = tab === 'clima_campo' && camposClima().find(x => x.id === campoSel);
   if (campoVisto) traerAuto(campoVisto);
-  if (tab === 'clima') camposClima().forEach(traerAuto); // para el pronóstico de cada tira
+  if (tab === 'clima') camposClima().forEach(traerAuto); // para el pronóstico y la lluvia automática de cada tira
+  if (tab.startsWith('clima') && D.ajustes) traerLluviaDiario();
   if (tab === 'noticias') traerNoticiasApp();
   document.body.dataset.pantalla = tab;
   $('#titulo').textContent = tab === 'categoria' ? catSel.split('|')[0] : campoVisto ? campoVisto.nombre : PANTALLAS[tab];
