@@ -1291,7 +1291,7 @@ async function traerAuto(c) {
   AUTO_PIDE[c.id] = q;
   if (typeof AUTO[c.id] !== 'object') AUTO[c.id] = 'cargando';
   const pedir = u => fetch(u).then(r => r.ok ? r.json() : null).catch(() => null);
-  // el pronóstico sale de Yr; el de Open-Meteo viene en el pedido de los últimos días y queda de respaldo por si Yr no contesta
+  // el pronóstico va con los dos, Yr y Open-Meteo, uno debajo del otro (pedido del usuario); el de Open-Meteo viene en el pedido de los últimos días
   const qp = q.replace('daily=precipitation_sum', 'daily=precipitation_sum,precipitation_probability_max,temperature_2m_max,temperature_2m_min,weather_code');
   const [yr, viejo, nuevo] = await Promise.all([pedir(`https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=${Number(c.lat).toFixed(4)}&lon=${Number(c.lon).toFixed(4)}`), pedir(`https://archive-api.open-meteo.com/v1/archive?${q}&start_date=${sumarDias(hoy(), -380)}&end_date=${sumarDias(hoy(), -7)}`), pedir(`https://api.open-meteo.com/v1/forecast?${qp}&past_days=14&forecast_days=8`)]);
   if (AUTO_PIDE[c.id] !== q) return; // mientras tanto se cambió la ubicación: vale el otro pedido
@@ -1302,16 +1302,17 @@ async function traerAuto(c) {
     const m = { ...antes };
     for (const d of [viejo, nuevo]) (d?.daily?.time || []).forEach((f, i) => { const v = d.daily.precipitation_sum[i]; if (v != null && f < hoy()) m[f] = v; });
     AUTO[c.id] = m;
-    if (nuevo) AUTO_VISTO[c.id] = { dia: hoy(), t: Date.now() };
+    if (nuevo) AUTO_VISTO[c.id] = { dia: hoy(), t: Date.now() - (yr ? 0 : 3_300_000) }; // sin Yr se reintenta a los 5 minutos
   }
   const dd = nuevo?.daily;
-  let py = null; try { py = yr && pronosticoYr(yr); } catch { /* respuesta rara: vale el respaldo */ }
+  let py = null; try { py = yr && pronosticoYr(yr); } catch { /* respuesta rara: queda el otro */ }
   const om = dd ? dd.time.map((f, i) => ({ f, mm: dd.precipitation_sum[i] ?? 0, prob: dd.precipitation_probability_max?.[i], max: dd.temperature_2m_max?.[i], min: dd.temperature_2m_min?.[i], cod: dd.weather_code?.[i] })).filter(p => p.f >= hoy()).slice(0, 7) : null;
-  if (py?.length || om) { PRON[c.id] = py?.length ? py : om; PRON_DE[c.id] = py?.length ? 'yr' : 'om'; }
+  PRON[c.id] = { yr: py?.length ? py : PRON[c.id]?.yr, om: om || PRON[c.id]?.om };
   if ((tab === 'clima_campo' && campoSel === c.id) || tab === 'clima') pintarClima();
 }
-// ---------- Pronóstico de 7 días por campo (Yr, el servicio del tiempo de Noruega, por la ubicación del campo) ----------
-const PRON = {}, PRON_DE = {};
+// ---------- Pronóstico de 7 días por campo (Yr, el servicio del tiempo de Noruega, y Open-Meteo, por la ubicación del campo) ----------
+const PRON = {};
+const pronDe = (c, de) => (PRON[c.id]?.[de] || []).filter(x => x.f >= hoy()); // sin los días que ya pasaron, si quedó de un pedido viejo
 // Yr da la lluvia por hora los primeros días y después cada 6 horas (y en el cambio se pisan): se reparte por hora para sumar bien cada día de Uruguay (UTC-3).
 function pronosticoYr(j) {
   const H = 3_600_000, serie = j.properties.timeseries.map(x => ({ t: Date.parse(x.time), d: x.data })), lluvia = new Map(), dias = {};
@@ -1346,12 +1347,12 @@ function cieloYr(cielo, mm) {
 const cieloDe = c => c == null ? ['', ''] : c === 0 ? ['☀️', 'despejado'] : c <= 2 ? ['🌤️', 'algo nublado'] : c === 3 ? ['☁️', 'nublado'] : c <= 48 ? ['🌫️', 'niebla'] : c <= 57 ? ['🌦️', 'llovizna'] : c <= 67 ? ['🌧️', 'lluvia'] : c <= 77 ? ['❄️', 'nieve'] : c <= 82 ? ['🌧️', 'chaparrones'] : c <= 86 ? ['❄️', 'nieve'] : ['⛈️', 'tormenta'];
 const diaCorto = f => f === hoy() ? 'Hoy' : f === sumarDias(hoy(), 1) ? 'Mañ.' : new Intl.DateTimeFormat('es-UY', { weekday: 'short', timeZone: 'UTC' }).format(new Date(f + 'T12:00Z')).replace('.', '');
 // «Lluvia el jueves (15 mm)» o «Sin lluvia los próximos 7 días»: lo que va en la tira del campo
-function frasePronostico(c) {
-  const p = PRON[c.id]; if (!p?.length) return '';
+function frasePronostico(p) {
+  if (!p.length) return '';
   const lluvia = p.filter(x => x.mm >= 1);
-  if (!lluvia.length) return 'Pronóstico: sin lluvia los próximos 7 días';
+  if (!lluvia.length) return 'Sin lluvia los próximos 7 días';
   const prim = lluvia[0], tot = lluvia.reduce((s, x) => s + x.mm, 0), nd = prim.f === hoy() ? 'hoy' : prim.f === sumarDias(hoy(), 1) ? 'mañana' : 'el ' + NOMBRE_DIA(prim.f);
-  return `Pronóstico: lluvia ${nd} (${mmTxt(prim.mm)})${lluvia.length > 1 ? ` · ${mmTxt(tot)} en 7 días` : ''}`;
+  return `Lluvia ${nd} (${mmTxt(prim.mm)})${lluvia.length > 1 ? ` · ${mmTxt(tot)} en 7 días` : ''}`;
 }
 let climaVista = 'lluvia', tiraPeriodo = 'semana';
 // Pestaña Pronóstico: cada campo con su frase y los 7 días
@@ -1362,14 +1363,14 @@ function vistaPronostico(cs) {
   // desplegable con los campos (pedido del usuario): se elige uno y se ve solo ese
   const pestañas = cs.length > 1 ? `<label class="elegir-campo">Campo<select name="pron-campo">${cs.map(x => `<option value="${esc(x.id)}"${x.id === c.id ? ' selected' : ''}>${esc(x.nombre)}${conUbicacion(x) ? '' : ' (sin ubicación)'}</option>`).join('')}</select></label>` : `<h2>${esc(c.nombre)}</h2>`;
   if (!conUbicacion(c)) return pestañas + `<button class="forma-gasto" data-ubicar="${esc(c.id)}" style="--t:var(--c-me)"><span>📍</span><b>Poner ubicación</b><small>${esc(c.nombre)} no tiene ubicación. Ponésela y te muestro su pronóstico de 7 días.</small></button>`;
-  return pestañas + (frasePronostico(c) ? `<p class="pron-frase">${esc(frasePronostico(c).replace('Pronóstico: ', ''))}</p>` : '') + cajaPronostico(c) +
-    (PRON_DE[c.id] === 'om' ? '<p class="sub nota">Yr no contestó: por ahora este pronóstico es de Open-Meteo. Debajo de las temperaturas: los milímetros de lluvia esperados en el día (en azul) y la probabilidad de que llueva.</p>'
-      : '<p class="sub nota">Pronóstico de <a href="https://www.yr.no" target="_blank" rel="noopener">Yr</a> (MET Norway, <a href="https://creativecommons.org/licenses/by/4.0/deed.es" target="_blank" rel="noopener">CC BY 4.0</a>, sumado por día) para la ubicación del lugar. Debajo de las temperaturas: los milímetros de lluvia esperados (en azul). Lo de hoy es desde ahora hasta la medianoche.</p>');
+  const bloque = (de, nombre) => `<h2>${nombre}</h2>` + (pronDe(c, de).length ? `<p class="pron-frase">${esc(frasePronostico(pronDe(c, de)))}</p>` : '') + cajaPronostico(c, de);
+  return pestañas + bloque('yr', 'Yr') + bloque('om', 'Open-Meteo') +
+    '<p class="sub nota">Debajo de las temperaturas: los milímetros de lluvia esperados en el día (en azul); en Open-Meteo, también la probabilidad de que llueva. Lo de hoy en Yr es desde ahora hasta la medianoche; en Open-Meteo, el día entero. Pronósticos para la ubicación del lugar, de <a href="https://www.yr.no" target="_blank" rel="noopener">Yr</a> (MET Norway, <a href="https://creativecommons.org/licenses/by/4.0/deed.es" target="_blank" rel="noopener">CC BY 4.0</a>, sumado por día) y <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>.</p>' +
+    '<div class="atajos"><a class="exportar" href="https://www.inumet.gub.uy/" target="_blank" rel="noopener">Ver el pronóstico de Inumet</a></div>';
 }
-function cajaPronostico(c) {
-  if (!conUbicacion(c)) return '';
-  const p = PRON[c.id];
-  if (!p) return AUTO[c.id] === 'error' ? '<p class="sub nota alerta">No se pudo traer el pronóstico. Probá más tarde.</p>' : '<p class="sub nota">Buscando el pronóstico…</p>';
+function cajaPronostico(c, de) {
+  const p = pronDe(c, de);
+  if (!p.length) return PRON[c.id] ? '<p class="sub nota alerta">No contestó. Se vuelve a probar solo.</p>' : '<p class="sub nota">Buscando el pronóstico…</p>';
   return `<div class="pron">` + p.map(x => {
     const [ic, txt] = cieloDe(x.cod);
     return `<div class="pron-dia${x.mm >= 1 ? ' llueve' : ''}" title="${esc(txt)}"><small>${esc(diaCorto(x.f))}</small><span class="pron-ic" aria-label="${esc(txt)}">${ic}</span>` +
@@ -1453,7 +1454,7 @@ function formCampo(c) {
       }
       if (u && !pos) throw new Error('No entendí la ubicación. Pegá el enlace de Google Maps o los dos números (latitud, longitud).');
       const nuevo = { ...(c || {}), id: c?.id || 'cp' + Date.now().toString(36), nombre: f.nombre.trim(), lat: pos?.lat ?? null, lon: pos?.lon ?? null, localidad: String(f.localidad || '').trim().slice(0, 60) || null, solo_auto: !!f.solo_auto };
-      delete AUTO[nuevo.id]; delete PRON[nuevo.id]; delete PRON_DE[nuevo.id];
+      delete AUTO[nuevo.id]; delete PRON[nuevo.id];
       return ponerAjuste('clima_campos', [...camposClima().filter(x => x.id !== nuevo.id), nuevo]);
     }, 'si'], ...(c ? [['Borrar', async () => {
       const n = lluvias().filter(x => x.campo === c.id).length;
