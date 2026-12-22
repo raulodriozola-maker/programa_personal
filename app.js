@@ -67,7 +67,7 @@ function datosDePrueba() {
         { id: 'e3', nombre: 'Glicemia (azúcar)', fecha: '2026-01-26', lugar: 'Laboratorio', valores: [['Glicemia', 0.95, 'g/L', 0.65, 1]] },
         { id: 'e4', nombre: 'Ecocardiograma', fecha: '2025-12-24', lugar: 'Cardiología (inventado)', valores: [['Fracción de eyección (FEVI)', 60, '%', 52, 72], ['Tabique (TIV)', 13, 'mm', 6, 11]], informe: 'Ventrículo izquierdo de tamaño normal que bombea bien.', alertas: ['Insuficiencia aórtica moderada'] }]) },
       { id: 'j5', clave: 'salud_medicamentos', valor: JSON.stringify([{ id: 'm1', nombre: 'Losartán', dosis: '50 mg', cuando: '1 en la mañana', para: 'presión', receta: new Date(Date.now() + 4 * 864e5).toISOString().slice(0, 10), estado: 'si' }]) },
-      { id: 'jc1', clave: 'clima_campos', valor: JSON.stringify([{ id: 'cp1', nombre: 'San Luis (inventado)', lat: -34.77, lon: -55.6 }, { id: 'cp2', nombre: 'Campo del norte (inventado)', lat: -31.38, lon: -57.96 }]) },
+      { id: 'jc1', clave: 'clima_campos', valor: JSON.stringify([{ id: 'cp1', nombre: 'San Luis (inventado)', lat: -34.77, lon: -55.6 }, { id: 'cp2', nombre: 'Campo del norte (inventado)', lat: -31.38, lon: -57.96 }, { id: 'cp3', nombre: 'La Chacra (inventado)', lat: null, lon: null }]) },
       { id: 'jc2', clave: 'clima_lluvias', valor: JSON.stringify([[0, 'cp1', 12], [2, 'cp1', 4.5], [3, 'cp2', 30], [5, 'cp1', 18], [9, 'cp1', 41, 'con granizo'], [9, 'cp2', 22], [14, 'cp1', 8], [16, 'cp2', 15], [21, 'cp1', 27], [33, 'cp1', 10], [38, 'cp2', 44], [47, 'cp1', 35], [60, 'cp1', 22], [75, 'cp2', 18], [90, 'cp1', 55], [120, 'cp1', 31], [150, 'cp1', 64], [180, 'cp2', 25], [210, 'cp1', 40], [250, 'cp1', 70], [300, 'cp1', 38], [340, 'cp1', 52]].map(([d, campo, mm, nota], i) => ({ id: 'lp' + i, campo, fecha: antes(d), mm, origen: i % 3 ? 'mano' : 'foto', ...(nota ? { nota } : {}) }))) },
       { id: 'j6', clave: 'salud_citas', valor: JSON.stringify([{ id: 'c1', especialidad: 'Cardiología – Dr. Pérez', fecha: new Date(Date.now() + 864e5).toISOString().slice(0, 10), hora: '10:30', lugar: 'Camedur sede central', nota: 'llevar análisis' }]) }],
     facturas: [{ id: 'f1', empresa: 'UTE', propiedad: 'san_luis', monto: 1890, moneda: 'UYU', vence: antes(2), pagada: false }, { id: 'f2', empresa: 'Antel', propiedad: 'casa', monto: 1450, moneda: 'UYU', vence: antes(-9), pagada: false }, { id: 'f3', empresa: 'UTE', cuenta: '0000000000', estado: 'confirmar', monto: 990, moneda: 'UYU', vence: antes(-5), pagada: false }],
@@ -1278,11 +1278,15 @@ function frasePronostico(c) {
 }
 let climaVista = 'lluvia';
 // Pestaña Pronóstico: cada campo con su frase y los 7 días
+// Una pestaña por lugar (Casa, San Jorge…): se ve uno a la vez
+let pronCampo = null;
 function vistaPronostico(cs) {
-  const con = cs.filter(conUbicacion), sin = cs.filter(c => !conUbicacion(c));
-  return con.map(c => `<h2>${esc(c.nombre)}</h2>` + (frasePronostico(c) ? `<p class="pron-frase">${esc(frasePronostico(c).replace('Pronóstico: ', ''))}</p>` : '') + cajaPronostico(c)).join('') +
-    (sin.length ? `<p class="sub nota">Sin ubicación, no puedo darte el pronóstico de: ${esc(sin.map(c => c.nombre).join(', '))}. Ponésela entrando al campo y tocando «✎ Editar campo».</p>` : '') +
-    (con.length ? '<p class="sub nota">Pronóstico de Open-Meteo para la ubicación de cada campo. Debajo de las temperaturas: los milímetros de lluvia esperados en el día (en azul) y la probabilidad de que llueva.</p>' : '');
+  const c = cs.find(x => x.id === pronCampo) || cs[0];
+  // desplegable con los campos (pedido del usuario): se elige uno y se ve solo ese
+  const pestañas = cs.length > 1 ? `<label class="elegir-campo">Campo<select name="pron-campo">${cs.map(x => `<option value="${esc(x.id)}"${x.id === c.id ? ' selected' : ''}>${esc(x.nombre)}${conUbicacion(x) ? '' : ' (sin ubicación)'}</option>`).join('')}</select></label>` : `<h2>${esc(c.nombre)}</h2>`;
+  if (!conUbicacion(c)) return pestañas + `<button class="forma-gasto" data-ubicar="${esc(c.id)}" style="--t:var(--c-me)"><span>📍</span><b>Poner ubicación</b><small>${esc(c.nombre)} no tiene ubicación. Ponésela y te muestro su pronóstico de 7 días.</small></button>`;
+  return pestañas + (frasePronostico(c) ? `<p class="pron-frase">${esc(frasePronostico(c).replace('Pronóstico: ', ''))}</p>` : '') + cajaPronostico(c) +
+    '<p class="sub nota">Pronóstico de Open-Meteo para la ubicación del lugar. Debajo de las temperaturas: los milímetros de lluvia esperados en el día (en azul) y la probabilidad de que llueva.</p>';
 }
 function cajaPronostico(c) {
   if (!conUbicacion(c)) return '';
@@ -1349,7 +1353,7 @@ const leerUbicacion = t => { const m = String(t || '').match(/(-?\d{1,2}\.\d+)\s
 function formCampo(c) {
   dialogo(c ? 'Editar campo' : 'Campo nuevo', campo('nombre', 'Nombre', 'required maxlength="60" placeholder="Ej.: San Luis"') +
     campo('ubicacion', 'Ubicación (opcional)', 'placeholder="Enlace de Google Maps o -34.77, -55.60"') +
-    '<button type="button" class="exportar" id="ubicacion-aqui">📍 Estoy en el campo: usar mi ubicación</button><p class="sub">Con la ubicación traigo sola la lluvia de esa zona (Open-Meteo) para compararla con tu medidor.</p>',
+    '<button type="button" class="exportar" id="ubicacion-aqui">📍 Estoy en el campo: usar mi ubicación</button><p class="sub">Si no estás en el campo: en Google Maps mantené apretado el dedo sobre el campo, copiá los dos números que aparecen (ej.: -34.7712, -55.6034) y pegalos arriba.</p><p class="sub">Con la ubicación traigo sola la lluvia de esa zona y el pronóstico (Open-Meteo).</p>',
     [['Guardar', f => {
       const u = String(f.ubicacion || '').trim(), pos = u ? leerUbicacion(u) : null;
       if (u && !pos) throw new Error('No entendí la ubicación. Pegá un enlace de Google Maps que tenga los números, o latitud, longitud.');
@@ -1412,11 +1416,13 @@ main.addEventListener('click', e => {
   const ll = e.target.closest('[data-lluvia]'); if (ll) return formLluvia(lluvias().find(x => x.id === ll.dataset.lluvia));
   if (e.target.closest('#lluvia-mano')) return formLluvia();
   if (e.target.closest('#campo-nuevo')) return formCampo();
+  const ub = e.target.closest('[data-ubicar]'); if (ub) return formCampo(camposClima().find(x => x.id === ub.dataset.ubicar));
   if (e.target.closest('#editar-campo')) return formCampo(camposClima().find(x => x.id === campoSel));
   if (e.target.closest('#usar-auto')) return usarAuto().catch(fallo);
 });
 main.addEventListener('change', e => {
   if (e.target.name === 'vista-clima') { climaVista = e.target.value; pintarClima(); }
+  if (e.target.name === 'pron-campo') { pronCampo = e.target.value; pintarClima(); }
   if (e.target.name === 'periodo-clima') { periodoClima = e.target.value; pintarClima(); }
   if (e.target.id === 'mes-clima' && e.target.value) { mesClima = e.target.value; pintarClima(); }
   if (e.target.id === 'foto-lluvia' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; lluviaDesdeFoto(f).catch(fallo); }
