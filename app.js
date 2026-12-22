@@ -266,7 +266,7 @@ const VISTAS = {
     let i = 0;
     const estado = pendiente => `<span class="estado ${pendiente ? 'rojo' : 'verde'}" role="img" aria-label="${pendiente ? 'pendiente' : 'al día'}"></span>`;
     const tarjeta = (a, nombre, icono, color, pendiente) => `<a class="tarjeta" href="#${a}" style="--t:${color};--i:${i++}"><span class="icono">${ICONOS[icono]}</span><span class="nombre">${nombre}</span>${estado(pendiente)}</a>`;
-    return `<section class="hero"><p class="fecha">${esc(fechaHoy)}</p><p class="cambio" id="cambio">${cambioTexto()}</p><p class="saludo">${hora < 6 ? 'Buenas noches' : hora < 13 ? 'Buenos días' : hora < 20 ? 'Buenas tardes' : 'Buenas noches'}</p></section><div class="tarjetas">` +
+    return `<section class="hero"><p class="fecha">${esc(fechaHoy)}</p><p class="cambio" id="cambio">${cambioTexto()}</p><p class="saludo">${hora < 6 ? 'Buenas noches' : hora < 13 ? 'Buenos días' : hora < 20 ? 'Buenas tardes' : 'Buenas noches'}</p></section><div id="urgentes">${cajaUrgentes()}</div><div class="tarjetas">` +
       `<a class="tarjeta ancha" href="#asistente" style="--t:var(--acento);--i:${i++}"><span class="icono">${ICONOS.charla}</span><span class="nombre">Asistente</span></a>` +
       `<a class="tarjeta ancha" href="#alimentacion" style="--t:var(--c-kcal);--i:${i++}"><span class="icono">${ICONOS.plato}</span><span class="nombre">Alimentación</span>${D.comidas ? estado(kcalDia(hoy()) > limiteKcal()) : ''}</a>` +
       `<a class="tarjeta ancha" href="#ejercicios" style="--t:var(--c-ej);--i:${i++}"><span class="icono">${ICONOS.pesa}</span><span class="nombre">Ejercicios</span></a>` +
@@ -1113,7 +1113,7 @@ const pintarEjercicios = () => { if (tab === 'ejercicios') main.innerHTML = (PRU
 // ---------- Noticias de ganadería y frigoríficos: las trae el bot (Google Noticias por tema + precios de la semana de la ACG). ----------
 // Los temas se pueden cambiar (ajustes noticias_temas); sin cambios usa los de fábrica del bot.
 const TEMAS_FABRICA = ['Frigoríficos', 'Hacienda y precios', 'INAC y exportación', 'Gremiales y comunicados', 'MGAP y sanidad'];
-let noticiasDatos = null, noticiasError = '', noticiasTema = '', resumenNot = null, pidiendoNot = false;
+let noticiasDatos = null, noticiasError = '', noticiasTema = '', resumenNot = null, pidiendoNot = false, noticiasCuando = 0;
 const temasPropios = () => leerAjuste('noticias_temas', null);
 const NOTICIAS_PRUEBA = () => {
   const h = n => new Date(Date.now() - n * 3600e3).toISOString();
@@ -1127,11 +1127,48 @@ const NOTICIAS_PRUEBA = () => {
 async function traerNoticiasApp(actualizar = false) {
   if (pidiendoNot || (noticiasDatos && !actualizar)) return;
   pidiendoNot = true; noticiasError = '';
-  try { noticiasDatos = PRUEBA ? await new Promise(ok => setTimeout(() => ok(NOTICIAS_PRUEBA()), 500)) : await pedirAsistente({ temas: temasPropios(), actualizar }, 'noticias'); }
+  try { noticiasDatos = PRUEBA ? await new Promise(ok => setTimeout(() => ok(NOTICIAS_PRUEBA()), 500)) : await pedirAsistente({ temas: temasPropios(), actualizar }, 'noticias'); noticiasCuando = Date.now(); }
   catch (e) { noticiasError = e.message || 'No pude traer las noticias.'; }
   pidiendoNot = false;
+  avisarUrgentes(); pintarUrgentes();
   if (tab === 'noticias') pintarNoticias();
 }
+// ---------- Noticias urgentes: FOICA y paros en los frigoríficos (pedido del usuario). Recuadro rojo en Inicio y en Noticias hasta tocar «Ya lo vi». ----------
+// Se busca al abrir el programa, al volver y cada media hora mientras está abierto. Con el programa cerrado no avisa: eso lo tendría que mandar el bot.
+const llano = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const esUrgente = n => {
+  const t = llano(n.titulo);
+  return /\bfoica\b|federacion obrera de la industria de la carne/.test(t) ||
+    (/\b(paros?|paran|pararan|paraliza\w*|huelga|medidas? de (fuerza|lucha)|conflicto|ocupa(n|cion|ron)|detencion de (tareas|actividades))\b/.test(t) && /frigorific|industria de la carne|industria carnica|\bfaena\b/.test(t));
+};
+const claveUrgente = n => llano(n.titulo).replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 90);
+const leerLista = k => { try { return JSON.parse(localStorage.getItem(k)) || []; } catch { return []; } };
+const guardarLista = (k, l) => { try { localStorage.setItem(k, JSON.stringify(l.slice(-200))); } catch { /* sin lugar: se vuelve a mostrar */ } };
+function urgentes() {
+  const vistas = new Set(leerLista('urgentes_vistas')), ya = new Set();
+  return (noticiasDatos?.noticias || []).filter(n => {
+    const k = claveUrgente(n);
+    if (!esUrgente(n) || !n.fecha || Date.now() - new Date(n.fecha) > 3 * 864e5 || vistas.has(k) || ya.has(k)) return false;
+    ya.add(k); return true;
+  }).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+}
+function cajaUrgentes() {
+  const l = urgentes(); if (!l.length) return '';
+  return `<div class="alerta-salud urgentes" role="alert"><b>🚨 Urgente: FOICA y paros</b>` + l.slice(0, 3).map(n => filaNoticia(n)).join('') +
+    (l.length > 3 ? `<small>Y ${l.length - 3} más en Noticias.</small>` : '') + '<button type="button" id="urgentes-vistas"><span>✓ Ya lo vi</span></button></div>';
+}
+const pintarUrgentes = () => { const el = $('#urgentes'); if (el) el.innerHTML = cajaUrgentes(); };
+// Notificación del teléfono (si los avisos están activados), una sola vez por noticia
+async function avisarUrgentes() {
+  const avisadas = leerLista('urgentes_avisadas'), l = urgentes().filter(n => !avisadas.includes(claveUrgente(n)));
+  if (PRUEBA || !l.length || !('Notification' in window) || Notification.permission !== 'granted') return;
+  guardarLista('urgentes_avisadas', [...avisadas, ...l.map(claveUrgente)]);
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    await reg?.showNotification('🚨 Urgente: FOICA y paros', { body: l[0].titulo + (l.length > 1 ? ` (y ${l.length - 1} más)` : ''), icon: 'icono-192.png', badge: 'icono-192.png', tag: 'urgentes', renotify: true, data: { url: '#noticias' } });
+  } catch { /* queda el recuadro rojo */ }
+}
+const buscarUrgentes = () => { if (Date.now() - noticiasCuando > 1_800_000) traerNoticiasApp(true); else pintarUrgentes(); };
 const pintarNoticias = () => { if (tab === 'noticias') { const y = window.scrollY; main.innerHTML = (PRUEBA ? '<div class="prueba">MODO DE PRUEBA: datos inventados, no se guardan.</div>' : '') + vistaNoticias(); window.scrollTo(0, y); } };
 const HORA_UY = new Intl.DateTimeFormat('es-UY', { timeZone: 'America/Montevideo', hour: '2-digit', minute: '2-digit', hour12: false });
 const DIA_UY = f => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Montevideo' }).format(new Date(f));
@@ -1157,7 +1194,7 @@ function vistaNoticias() {
     const cuando = !f ? '' : f === h || f === ayer ? HORA_UY.format(new Date(n.fecha)) : dia(f).slice(0, 5);
     return cab + `<a class="fila noticia" href="${esc(n.link)}" target="_blank" rel="noopener noreferrer"><span>${esc(n.titulo)}<span class="sub">${esc([n.fuente, cuando, noticiasTema ? '' : n.tema].filter(Boolean).join(' · '))}</span></span></a>`;
   }).join('');
-  return acg + buscador + resumen + chips + (lista || `<p class="vacio">No hay noticias de este tema ${(d.propios || []).includes(noticiasTema) ? 'en el último mes' : 'en la última semana'}.</p>`) +
+  return cajaUrgentes() + acg + buscador + resumen + chips + (lista || `<p class="vacio">No hay noticias de este tema ${(d.propios || []).includes(noticiasTema) ? 'en el último mes' : 'en la última semana'}.</p>`) +
     (noticiasTema && (d.propios || []).includes(noticiasTema) && lista ? '<p class="sub nota">Tus temas propios muestran el último mes; los de siempre, la última semana.</p>' : '') +
     (noticiasError ? `<p class="alerta">${esc(noticiasError)}</p>` : '') +
     `<div class="atajos"><button class="exportar" id="noticias-actualizar">${pidiendoNot ? 'Actualizando…' : '↻ Actualizar'}</button><button class="exportar" id="noticias-temas">✎ Mis temas</button></div>`;
@@ -1219,6 +1256,7 @@ function formTemasNoticias() {
 }
 main.addEventListener('click', e => {
   if (e.target.closest('#noticias-actualizar')) { resumenNot = null; traerNoticiasApp(true); return pintarNoticias(); }
+  if (e.target.closest('#urgentes-vistas')) { guardarLista('urgentes_vistas', [...leerLista('urgentes_vistas'), ...urgentes().map(claveUrgente)]); pintarUrgentes(); return pintarNoticias(); }
   if (e.target.closest('#noticias-resumen')) return resumirNoticiasApp();
   if (e.target.closest('#noticias-temas')) return formTemasNoticias();
   if (e.target.closest('#cerrar-busqueda')) { busquedaNot = null; return pintarNoticias(); }
@@ -1967,7 +2005,7 @@ async function pintar() {
   if (await generarRepetidos()) await cargar();
   main.innerHTML = (PRUEBA ? '<div class="prueba">MODO DE PRUEBA: datos inventados, no se guardan.</div>' : '') + VISTAS[tab]();
   document.body.classList.toggle('inicio', tab === 'inicio'); document.body.classList.remove('entrada');
-  if (tab === 'inicio') { traerCambio(); pintarAvisosMails(); }
+  if (tab === 'inicio') { traerCambio(); pintarAvisosMails(); buscarUrgentes(); }
   if (tab === 'dolar') traerHistoria();
   if (tab === 'agenda') traerAgenda();
   if (tab === 'asistente') traerMails();
@@ -2385,6 +2423,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') return marcarUso();
   vencida() ? pantallaClave() : pintar().catch(fallo); // al volver, muestra lo que se cargó por Telegram
 });
+setInterval(() => { if (tab === 'inicio' && D.ajustes && document.visibilityState === 'visible' && !dlg.open && (PRUEBA || (ses && !vencida()))) buscarUrgentes(); }, 60_000);
 // Con Clima abierto se actualiza solo: Open-Meteo y Yr cada una hora y Durazno Digital cada media (cada función sabe si ya le toca)
 setInterval(() => {
   if (!tab.startsWith('clima') || !D.ajustes || document.visibilityState !== 'visible' || dlg.open || (!PRUEBA && (!ses || vencida()))) return;
