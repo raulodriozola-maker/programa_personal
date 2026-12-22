@@ -305,7 +305,7 @@ const VISTAS = {
     const { atender, novedades } = datosAvisos();
     localStorage.setItem('avisos_visto', Date.now()); // lo que se ve ahora ya no cuenta como novedad la próxima vez
     return (atender.length ? '<h2>Para atender</h2>' + atender.map(filaLink).join('') : '') + (novedades.length ? '<h2>Novedades</h2>' + novedades.map(filaLink).join('') : '') +
-      (atender.length || novedades.length ? '' : '<p class="vacio">Todo al día. No hay avisos.</p>');
+      (atender.length || novedades.length ? '' : '<p class="vacio">Todo al día. No hay avisos.</p>') + cajaUrgentesGuardados();
   },
   dolar: () => vistaDolar(),
   asistente: () => vistaAsistente(),
@@ -1130,7 +1130,7 @@ async function traerNoticiasApp(actualizar = false) {
   try { noticiasDatos = PRUEBA ? await new Promise(ok => setTimeout(() => ok(NOTICIAS_PRUEBA()), 500)) : await pedirAsistente({ temas: temasPropios(), actualizar }, 'noticias'); noticiasCuando = Date.now(); }
   catch (e) { noticiasError = e.message || 'No pude traer las noticias.'; }
   pidiendoNot = false;
-  avisarUrgentes(); pintarUrgentes();
+  avisarUrgentes(); pintarUrgentes(); guardarUrgentes().catch(() => {}); // si falla, se guarda la próxima vez
   if (tab === 'noticias') pintarNoticias();
 }
 // ---------- Noticias urgentes: FOICA y paros en los frigoríficos (pedido del usuario). Recuadro rojo en Inicio y en Noticias hasta tocar «Ya lo vi». ----------
@@ -1155,7 +1155,36 @@ function urgentes() {
 function cajaUrgentes() {
   const l = urgentes(); if (!l.length) return '';
   return `<div class="alerta-salud urgentes" role="alert"><b>🚨 Urgente: FOICA y paros</b>` + l.slice(0, 3).map(n => filaNoticia(n)).join('') +
-    (l.length > 3 ? `<small>Y ${l.length - 3} más en Noticias.</small>` : '') + '<button type="button" id="urgentes-vistas"><span>✓ Ya lo vi</span></button></div>';
+    (l.length > 3 ? `<small>Y ${l.length - 3} más en Noticias.</small>` : '') + '<button type="button" id="urgentes-vistas"><span>✓ Ya lo vi (queda guardado en Avisos)</span></button></div>';
+}
+// Quedan guardadas en Avisos (ajustes noticias_urgentes, en la nube) aunque se toque «Ya lo vi», para volver a verlas después
+const urgentesGuardados = () => (leerAjuste('noticias_urgentes', []) || []).filter(n => !n.borrada).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+let guardandoUrgentes = false;
+async function guardarUrgentes() {
+  if (guardandoUrgentes || !D.ajustes) return;
+  const l = leerAjuste('noticias_urgentes', []) || [], ya = new Set(l.map(n => n.k)), nuevas = [];
+  for (const n of noticiasDatos?.noticias || []) {
+    const k = claveUrgente(n);
+    if (esUrgente(n) && n.fecha && !ya.has(k)) { ya.add(k); nuevas.push({ k, titulo: n.titulo, link: n.link, fuente: n.fuente, fecha: n.fecha }); }
+  }
+  if (!nuevas.length) return;
+  guardandoUrgentes = true;
+  try {
+    await ponerAjuste('noticias_urgentes', [...l, ...nuevas].sort((a, b) => String(a.fecha).localeCompare(String(b.fecha))).slice(-100));
+    D.ajustes = await db.sel('ajustes');
+    if (tab === 'avisos') pintarAvisos();
+  } finally { guardandoUrgentes = false; }
+}
+function cajaUrgentesGuardados() {
+  const l = urgentesGuardados(), k = 'urgentes-guardados';
+  return `<details class="hist-dia guardados" data-abre="${k}"${abiertos.has(k) ? ' open' : ''}><summary><b>🚨 FOICA y paros</b><small>${l.length ? 'Última: ' + dia(DIA_UY(l[0].fecha)) : 'Todavía no hay ninguna guardada'}</small><span>${l.length}</span></summary>` +
+    (l.map(n => `<div class="fila-comida">${filaNoticia(n)}<button class="borrar-comida" data-borrar-urgente="${esc(n.k)}" aria-label="Borrar ${esc(n.titulo)}">✕</button></div>`).join('') || '<p class="sub nota">Cuando salga una noticia de la FOICA o de un paro en los frigoríficos, queda guardada acá.</p>') + '</details>';
+}
+const pintarAvisos = () => { if (tab === 'avisos') { const y = window.scrollY; main.innerHTML = (PRUEBA ? '<div class="prueba">MODO DE PRUEBA: datos inventados, no se guardan.</div>' : '') + VISTAS.avisos(); window.scrollTo(0, y); } };
+async function borrarUrgente(k) {
+  if (!confirm('¿Borrar esta noticia de Avisos?')) return;
+  await ponerAjuste('noticias_urgentes', (leerAjuste('noticias_urgentes', []) || []).map(n => n.k === k ? { ...n, borrada: true } : n));
+  D.ajustes = await db.sel('ajustes'); pintarAvisos();
 }
 const pintarUrgentes = () => { const el = $('#urgentes'); if (el) el.innerHTML = cajaUrgentes(); };
 // Notificación del teléfono (si los avisos están activados), una sola vez por noticia
@@ -1168,7 +1197,7 @@ async function avisarUrgentes() {
     await reg?.showNotification('🚨 Urgente: FOICA y paros', { body: l[0].titulo + (l.length > 1 ? ` (y ${l.length - 1} más)` : ''), icon: 'icono-192.png', badge: 'icono-192.png', tag: 'urgentes', renotify: true, data: { url: '#noticias' } });
   } catch { /* queda el recuadro rojo */ }
 }
-const buscarUrgentes = () => { if (Date.now() - noticiasCuando > 1_800_000) traerNoticiasApp(true); else pintarUrgentes(); };
+const buscarUrgentes = () => { if (Date.now() - noticiasCuando > 1_800_000) traerNoticiasApp(true); else { pintarUrgentes(); guardarUrgentes().catch(() => {}); } };
 const pintarNoticias = () => { if (tab === 'noticias') { const y = window.scrollY; main.innerHTML = (PRUEBA ? '<div class="prueba">MODO DE PRUEBA: datos inventados, no se guardan.</div>' : '') + vistaNoticias(); window.scrollTo(0, y); } };
 const HORA_UY = new Intl.DateTimeFormat('es-UY', { timeZone: 'America/Montevideo', hour: '2-digit', minute: '2-digit', hour12: false });
 const DIA_UY = f => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Montevideo' }).format(new Date(f));
@@ -1256,6 +1285,7 @@ function formTemasNoticias() {
 }
 main.addEventListener('click', e => {
   if (e.target.closest('#noticias-actualizar')) { resumenNot = null; traerNoticiasApp(true); return pintarNoticias(); }
+  const bu = e.target.closest('[data-borrar-urgente]'); if (bu) return borrarUrgente(bu.dataset.borrarUrgente).catch(fallo);
   if (e.target.closest('#urgentes-vistas')) { guardarLista('urgentes_vistas', [...leerLista('urgentes_vistas'), ...urgentes().map(claveUrgente)]); pintarUrgentes(); return pintarNoticias(); }
   if (e.target.closest('#noticias-resumen')) return resumirNoticiasApp();
   if (e.target.closest('#noticias-temas')) return formTemasNoticias();
@@ -2006,6 +2036,7 @@ async function pintar() {
   main.innerHTML = (PRUEBA ? '<div class="prueba">MODO DE PRUEBA: datos inventados, no se guardan.</div>' : '') + VISTAS[tab]();
   document.body.classList.toggle('inicio', tab === 'inicio'); document.body.classList.remove('entrada');
   if (tab === 'inicio') { traerCambio(); pintarAvisosMails(); buscarUrgentes(); }
+  if (tab === 'avisos') buscarUrgentes();
   if (tab === 'dolar') traerHistoria();
   if (tab === 'agenda') traerAgenda();
   if (tab === 'asistente') traerMails();
