@@ -1238,7 +1238,7 @@ const delCampo = id => soloAuto(camposClima().find(c => c.id === id)) ? [] : llu
 const mmEntre = (id, desde, hasta) => delCampo(id).filter(x => x.fecha >= desde && x.fecha <= hasta).reduce((s, x) => s + Number(x.mm || 0), 0);
 const ORIGEN = { mano: 'a mano', foto: 'foto del medidor', auto: 'automático (Open-Meteo)', mail: 'por mail', radio: 'lista de la radio', diario: 'Durazno Digital (Jefatura)', diario_ant: 'Durazno Digital (otra localidad)' };
 // Lluvias de Durazno Digital (Pluviómetro Departamental): una vez cada media hora al entrar a Clima. Lo medido por el usuario no se pisa.
-let diarioPedido = false;
+let diarioPedido = 0;
 // Una sola vez: Las Minas no sale en las listas y toma el dato de Carlos Reyles, el pueblo más cercano (pedido del usuario). Después se cambia en «Editar campo».
 // Lo que hubiera de Durazno Digital de antes no era de Carlos Reyles: se guarda aparte y no cuenta.
 let ubicandoMinas = false;
@@ -1255,8 +1255,8 @@ async function localidadLasMinas() {
   } finally { ubicandoMinas = false; }
 }
 async function traerLluviaDiario() {
-  if (PRUEBA || diarioPedido || !camposClima().length) return;
-  diarioPedido = true;
+  if (PRUEBA || Date.now() - diarioPedido < 1_800_000 || !camposClima().length) return;
+  diarioPedido = Date.now();
   try {
     const { registros = [] } = await pedirAsistente({}, 'lluvia_diario');
     const l = [...lluvias()]; let nuevos = 0;
@@ -1270,7 +1270,6 @@ async function traerLluviaDiario() {
     }
     if (nuevos) { await ponerAjuste('clima_lluvias', l); D.ajustes = await db.sel('ajustes'); pintarClima(); }
   } catch { /* sin conexión o el diario no contestó: se prueba la próxima vez */ }
-  setTimeout(() => { diarioPedido = false; }, 1_800_000);
 }
 const finDeMes = m => { const [a, b] = m.split('-').map(Number); return m + '-' + String(new Date(Date.UTC(a, b, 0)).getUTCDate()).padStart(2, '0'); };
 const conUbicacion = c => c && c.lat != null && c.lon != null;
@@ -1280,27 +1279,33 @@ function puntosClima() {
   const dias = periodoClima === 'semana' ? Array.from({ length: 7 }, (_, i) => sumarDias(hoy(), i - 6)) : Array.from({ length: Number(finDeMes(mesClima).slice(8)) }, (_, i) => mesClima + '-' + String(i + 1).padStart(2, '0'));
   return dias.map(f => ({ f, desde: f, hasta: f, etiqueta: String(Number(f.slice(8))) }));
 }
-// Lluvia automática de Open-Meteo: archivo histórico (hasta hace una semana) + lo de los últimos días. Una vez por campo mientras se usa el programa.
-const AUTO = {};
+// Lluvia automática de Open-Meteo: archivo histórico (hasta hace una semana) + lo de los últimos días. Se vuelve a pedir (al entrar a Clima o al volver al programa) si cambió el día o pasó una hora; mientras tanto queda a la vista lo anterior.
+const AUTO = {}, AUTO_VISTO = {}, AUTO_PIDE = {};
 const diarioDe = id => soloAuto(camposClima().find(c => c.id === id)) ? Object.fromEntries(lluvias().filter(x => x.campo === id && x.origen === 'diario').map(x => [x.fecha, Number(x.mm) || 0])) : {};
 const autoDe = id => ({ ...AUTO[id], ...diarioDe(id) });
 const autoEntre = (id, desde, hasta) => typeof AUTO[id] === 'object' ? Object.entries(autoDe(id)).filter(([f]) => f >= desde && f <= hasta).reduce((s, [, v]) => s + v, 0) : null;
 async function traerAuto(c) {
-  if (!conUbicacion(c) || AUTO[c.id]) return;
-  AUTO[c.id] = 'cargando';
-  const q = `latitude=${c.lat}&longitude=${c.lon}&daily=precipitation_sum&timezone=America%2FMontevideo`;
+  if (!conUbicacion(c)) return;
+  const q = `latitude=${c.lat}&longitude=${c.lon}&daily=precipitation_sum&timezone=America%2FMontevideo`, visto = AUTO_VISTO[c.id];
+  if (AUTO_PIDE[c.id] === q || (typeof AUTO[c.id] === 'object' && visto?.dia === hoy() && Date.now() - visto.t < 3_600_000)) return;
+  AUTO_PIDE[c.id] = q;
+  if (typeof AUTO[c.id] !== 'object') AUTO[c.id] = 'cargando';
   const pedir = u => fetch(u).then(r => r.ok ? r.json() : null).catch(() => null);
   // el mismo pedido de los últimos días trae también el pronóstico de los próximos 7 (lluvia, probabilidad, máx/mín y cómo va a estar)
   const qp = q.replace('daily=precipitation_sum', 'daily=precipitation_sum,precipitation_probability_max,temperature_2m_max,temperature_2m_min,weather_code');
   const [viejo, nuevo] = await Promise.all([pedir(`https://archive-api.open-meteo.com/v1/archive?${q}&start_date=${sumarDias(hoy(), -380)}&end_date=${sumarDias(hoy(), -7)}`), pedir(`https://api.open-meteo.com/v1/forecast?${qp}&past_days=14&forecast_days=8`)]);
-  if (!viejo && !nuevo) AUTO[c.id] = 'error';
+  if (AUTO_PIDE[c.id] !== q) return; // mientras tanto se cambió la ubicación: vale el otro pedido
+  delete AUTO_PIDE[c.id];
+  const antes = typeof AUTO[c.id] === 'object' ? AUTO[c.id] : null;
+  if (!viejo && !nuevo) { if (!antes) AUTO[c.id] = 'error'; }
   else {
-    const m = {};
+    const m = { ...antes };
     for (const d of [viejo, nuevo]) (d?.daily?.time || []).forEach((f, i) => { const v = d.daily.precipitation_sum[i]; if (v != null && f < hoy()) m[f] = v; });
     AUTO[c.id] = m;
+    if (nuevo) AUTO_VISTO[c.id] = { dia: hoy(), t: Date.now() };
   }
   const dd = nuevo?.daily;
-  PRON[c.id] = dd ? dd.time.map((f, i) => ({ f, mm: dd.precipitation_sum[i] ?? 0, prob: dd.precipitation_probability_max?.[i], max: dd.temperature_2m_max?.[i], min: dd.temperature_2m_min?.[i], cod: dd.weather_code?.[i] })).filter(p => p.f >= hoy()).slice(0, 7) : null;
+  PRON[c.id] = dd ? dd.time.map((f, i) => ({ f, mm: dd.precipitation_sum[i] ?? 0, prob: dd.precipitation_probability_max?.[i], max: dd.temperature_2m_max?.[i], min: dd.temperature_2m_min?.[i], cod: dd.weather_code?.[i] })).filter(p => p.f >= hoy()).slice(0, 7) : PRON[c.id] || null;
   if ((tab === 'clima_campo' && campoSel === c.id) || tab === 'clima') pintarClima();
 }
 // ---------- Pronóstico de 7 días por campo (Open-Meteo, por la ubicación del campo) ----------
@@ -1414,7 +1419,7 @@ function formCampo(c) {
       }
       if (u && !pos) throw new Error('No entendí la ubicación. Pegá el enlace de Google Maps o los dos números (latitud, longitud).');
       const nuevo = { ...(c || {}), id: c?.id || 'cp' + Date.now().toString(36), nombre: f.nombre.trim(), lat: pos?.lat ?? null, lon: pos?.lon ?? null, localidad: String(f.localidad || '').trim().slice(0, 60) || null, solo_auto: !!f.solo_auto };
-      delete AUTO[nuevo.id];
+      delete AUTO[nuevo.id]; delete PRON[nuevo.id];
       return ponerAjuste('clima_campos', [...camposClima().filter(x => x.id !== nuevo.id), nuevo]);
     }, 'si'], ...(c ? [['Borrar', async () => {
       const n = lluvias().filter(x => x.campo === c.id).length;
@@ -2345,6 +2350,12 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') return marcarUso();
   vencida() ? pantallaClave() : pintar().catch(fallo); // al volver, muestra lo que se cargó por Telegram
 });
+// Con Clima abierto se actualiza solo: Open-Meteo cada una hora y Durazno Digital cada media (cada función sabe si ya le toca)
+setInterval(() => {
+  if (!tab.startsWith('clima') || !D.ajustes || document.visibilityState !== 'visible' || dlg.open || (!PRUEBA && (!ses || vencida()))) return;
+  camposClima().forEach(traerAuto);
+  traerLluviaDiario();
+}, 60_000);
 
 if (PRUEBA) pintar();
 else if (ses && !vencida()) pintar().catch(fallo);
