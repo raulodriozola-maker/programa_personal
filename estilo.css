@@ -4,8 +4,8 @@
 html[data-modo="claro"] { color-scheme: light; --sombra: 0 1px 2px #1018280d, 0 6px 20px #10182810; }
 html[data-modo="oscuro"] { color-scheme: dark; --sombra: 0 1px 0 #ffffff08 inset, 0 8px 24px #00000066; }
 
-html[data-tema="indigo"][data-modo="claro"] { --fondo: #f4f5fb; --caja: #ffffff; --texto: #151833; --suave: #5a5f82; --linea: #e1e3f2; --color: #1e1b4b; --acento: #4338ca; --sobre: #ffffff; --alerta: #be123c; --ok: #047857; --c-gastos: #0369a1; --c-me: #0f766e; --c-debo: #c2410c; --c-fact: #a21caf; --c-duda: #e11d48; --c-kcal: #15803d; --c-ej: #7c3aed; --c-ing: #0e7490; --c-dolar: #b45309; --c-salud: #db2777; }
-html[data-tema="indigo"][data-modo="oscuro"] { --fondo: #0b0c1a; --caja: #14162b; --texto: #eceefe; --suave: #9ca0c8; --linea: #25284a; --color: #14123a; --acento: #818cf8; --sobre: #0b0c2e; --alerta: #fb7185; --ok: #34d399; --c-gastos: #38bdf8; --c-me: #2dd4bf; --c-debo: #fb923c; --c-fact: #e879f9; --c-duda: #fb7185; --c-kcal: #4ade80; --c-ej: #a78bfa; --c-ing: #22d3ee; --c-dolar: #fbbf24; --c-salud: #f472b6; }
+html[data-tema="indigo"][data-modo="claro"] { --fondo: #f4f5fb; --caja: #ffffff; --texto: #151833; --suave: #5a5f82; --linea: #e1e3f2; --color: #1e1b4b; --acento: #4338ca; --sobre: #ffffff; --alerta: #be123c; --ok: #047857; --c-gastos: #0369a1; --c-me: #0f766e; --c-debo: #c2410c; --c-fact: #a21caf; --c-duda: #e11d48; --c-kcal: #15803d; --c-ej: #7c3aed; --c-ing: #0e7490; --c-dolar: #b45309; --c-salud: #db2777; --c-clima: #2563eb; }
+html[data-tema="indigo"][data-modo="oscuro"] { --fondo: #0b0c1a; --caja: #14162b; --texto: #eceefe; --suave: #9ca0c8; --linea: #25284a; --color: #14123a; --acento: #818cf8; --sobre: #0b0c2e; --alerta: #fb7185; --ok: #34d399; --c-gastos: #38bdf8; --c-me: #2dd4bf; --c-debo: #fb923c; --c-fact: #e879f9; --c-duda: #fb7185; --c-kcal: #4ade80; --c-ej: #a78bfa; --c-ing: #22d3ee; --c-dolar: #fbbf24; --c-salud: #f472b6; --c-clima: #60a5fa; }
 
 body[data-pantalla="gastos"] { --sec: var(--c-gastos); }
 body[data-pantalla="me_deben"] { --sec: var(--c-me); }
@@ -429,3 +429,16 @@ a.edad-ej b { color: var(--texto); font-size: 17px; }
 .iphone-guia li { margin: 0 0 10px; line-height: 1.45; }
 .iphone-guia .atajos { margin-top: 6px; }
 .iphone-guia .exportar { margin-top: 8px; }
+
+/* Clima: lluvia de cada campo (barras azules = medido, raya naranja = automático de Open-Meteo) */
+body[data-pantalla^="clima"] { --sec: var(--c-clima); }
+body[data-pantalla="clima_campo"] .seg { margin-bottom: 12px; }
+body[data-pantalla="clima_campo"] #mes-clima { margin-bottom: 12px; }
+.graf-lluvia { margin-bottom: 12px; }
+.graf-lluvia .gd-barras button { position: relative; }
+.gl-auto { position: absolute; left: 12%; right: 12%; height: 0; border-top: 3px solid #f59e0b; border-radius: 2px; pointer-events: none; }
+.gl-leyenda { margin: 8px 2px 0; font-size: 12px; color: var(--suave); display: flex; align-items: center; gap: 6px; }
+.gl-leyenda span { display: inline-block; width: 14px; }
+.gl-m { height: 10px; border-radius: 2px; background: var(--sec); }
+.gl-a { height: 0; border-top: 3px solid #f59e0b; margin-left: 10px; }
+#ubicacion-aqui { width: 100%; margin-top: 6px; }

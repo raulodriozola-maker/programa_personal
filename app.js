@@ -67,6 +67,8 @@ function datosDePrueba() {
         { id: 'e3', nombre: 'Glicemia (azúcar)', fecha: '2026-01-26', lugar: 'Laboratorio', valores: [['Glicemia', 0.95, 'g/L', 0.65, 1]] },
         { id: 'e4', nombre: 'Ecocardiograma', fecha: '2025-12-24', lugar: 'Cardiología (inventado)', valores: [['Fracción de eyección (FEVI)', 60, '%', 52, 72], ['Tabique (TIV)', 13, 'mm', 6, 11]], informe: 'Ventrículo izquierdo de tamaño normal que bombea bien.', alertas: ['Insuficiencia aórtica moderada'] }]) },
       { id: 'j5', clave: 'salud_medicamentos', valor: JSON.stringify([{ id: 'm1', nombre: 'Losartán', dosis: '50 mg', cuando: '1 en la mañana', para: 'presión', receta: new Date(Date.now() + 4 * 864e5).toISOString().slice(0, 10), estado: 'si' }]) },
+      { id: 'jc1', clave: 'clima_campos', valor: JSON.stringify([{ id: 'cp1', nombre: 'San Luis (inventado)', lat: -34.77, lon: -55.6 }, { id: 'cp2', nombre: 'Campo del norte (inventado)', lat: -31.38, lon: -57.96 }]) },
+      { id: 'jc2', clave: 'clima_lluvias', valor: JSON.stringify([[0, 'cp1', 12], [2, 'cp1', 4.5], [3, 'cp2', 30], [5, 'cp1', 18], [9, 'cp1', 41, 'con granizo'], [9, 'cp2', 22], [14, 'cp1', 8], [16, 'cp2', 15], [21, 'cp1', 27], [33, 'cp1', 10], [38, 'cp2', 44], [47, 'cp1', 35], [60, 'cp1', 22], [75, 'cp2', 18], [90, 'cp1', 55], [120, 'cp1', 31], [150, 'cp1', 64], [180, 'cp2', 25], [210, 'cp1', 40], [250, 'cp1', 70], [300, 'cp1', 38], [340, 'cp1', 52]].map(([d, campo, mm, nota], i) => ({ id: 'lp' + i, campo, fecha: antes(d), mm, origen: i % 3 ? 'mano' : 'foto', ...(nota ? { nota } : {}) }))) },
       { id: 'j6', clave: 'salud_citas', valor: JSON.stringify([{ id: 'c1', especialidad: 'Cardiología – Dr. Pérez', fecha: new Date(Date.now() + 864e5).toISOString().slice(0, 10), hora: '10:30', lugar: 'Camedur sede central', nota: 'llevar análisis' }]) }],
     facturas: [{ id: 'f1', empresa: 'UTE', propiedad: 'san_luis', monto: 1890, moneda: 'UYU', vence: antes(2), pagada: false }, { id: 'f2', empresa: 'Antel', propiedad: 'casa', monto: 1450, moneda: 'UYU', vence: antes(-9), pagada: false }, { id: 'f3', empresa: 'UTE', cuenta: '0000000000', estado: 'confirmar', monto: 990, moneda: 'UYU', vence: antes(-5), pagada: false }],
   };
@@ -85,11 +87,11 @@ function datosDePrueba() {
 const db = PRUEBA ? datosDePrueba() : remoto;
 
 // ---------- Pantallas ----------
-const PANTALLAS = { inicio: 'Asistente personal', gastos: 'Gastos', me_deben: 'Me deben', debo: 'Debo yo', facturas: 'Facturas', avisos: 'Avisos', repetidos: 'Se repiten cada mes', graficos: 'Gráficos', buscar: 'Buscar', categorias: 'Categorías', categoria: 'Categoría', dolar: 'Dólar', asistente: 'Asistente', agenda: 'Mi día', alimentacion: 'Alimentación', tabla_kcal: 'Tabla de calorías', ejercicios: 'Ejercicios', economia: 'Mi economía', ingresar: 'Ingresar gasto', salud: 'Salud', salud_controles: 'Peso y presión', salud_iphone: 'Salud del iPhone',salud_estudios: 'Estudios', salud_estudio: 'Estudio', salud_medicamentos: 'Medicamentos', salud_reservas: 'Reservas' };
+const PANTALLAS = { inicio: 'Asistente personal', gastos: 'Gastos', me_deben: 'Me deben', debo: 'Debo yo', facturas: 'Facturas', avisos: 'Avisos', repetidos: 'Se repiten cada mes', graficos: 'Gráficos', buscar: 'Buscar', categorias: 'Categorías', categoria: 'Categoría', dolar: 'Dólar', asistente: 'Asistente', agenda: 'Mi día', alimentacion: 'Alimentación', tabla_kcal: 'Tabla de calorías', ejercicios: 'Ejercicios', economia: 'Mi economía', ingresar: 'Ingresar gasto', salud: 'Salud', salud_controles: 'Peso y presión', salud_iphone: 'Salud del iPhone',salud_estudios: 'Estudios', salud_estudio: 'Estudio', salud_medicamentos: 'Medicamentos', salud_reservas: 'Reservas', clima: 'Clima', clima_campo: 'Campo' };
 const SUBPANTALLAS = ['repetidos', 'graficos', 'categorias', 'categoria', 'buscar'];
-const ATRAS = tab => tab === 'categoria' ? 'categorias' : tab === 'tabla_kcal' ? 'alimentacion' : tab === 'agenda' ? 'asistente' : tab === 'salud_estudio' ? 'salud_estudios' : tab.startsWith('salud_') ? 'salud' : SUBPANTALLAS.includes(tab) ? 'gastos' : ['gastos', 'me_deben', 'debo', 'facturas', 'dolar', 'ingresar'].includes(tab) ? 'economia' : 'inicio'; // cuelgan de Gastos: el "volver" va a Gastos
-const deLaDireccion = () => { const h = location.hash.slice(1); return Object.hasOwn(PANTALLAS, h) && !(h === 'categoria' && !catSel) ? (h === 'salud_estudio' && !estSel ? 'salud_estudios' : h) : 'inicio'; };
-let catSel = null, estSel = null, tab = deLaDireccion(), mes = hoy().slice(0, 7), casa = '', D = {};
+const ATRAS = tab => tab === 'categoria' ? 'categorias' : tab === 'tabla_kcal' ? 'alimentacion' : tab === 'agenda' ? 'asistente' : tab === 'salud_estudio' ? 'salud_estudios' : tab === 'clima_campo' ? 'clima' : tab.startsWith('salud_') ? 'salud' : SUBPANTALLAS.includes(tab) ? 'gastos' : ['gastos', 'me_deben', 'debo', 'facturas', 'dolar', 'ingresar'].includes(tab) ? 'economia' : 'inicio'; // cuelgan de Gastos: el "volver" va a Gastos
+const deLaDireccion = () => { const h = location.hash.slice(1); return Object.hasOwn(PANTALLAS, h) && !(h === 'categoria' && !catSel) ? (h === 'salud_estudio' && !estSel ? 'salud_estudios' : h === 'clima_campo' && !campoSel ? 'clima' : h) : 'inicio'; };
+let catSel = null, estSel = null, campoSel = null, tab = deLaDireccion(), mes = hoy().slice(0, 7), casa = '', D = {};
 const fila = (id, izq, sub, der, extra = '', clase = '') => `<button class="fila" data-id="${esc(id)}"><span>${esc(izq)}<span class="sub">${esc(sub)}</span></span><span class="${clase}">${esc(der)}<span class="sub">${esc(extra)}</span></span></button>`;
 const totales = pares => `<div class="totales">${pares.map(([t, v]) => `<div><small>${t}</small>${v}</div>`).join('')}</div>`;
 const sumas = (lista, campo) => ['UYU', 'USD'].map(m => `<b>${plata(lista.filter(x => x.moneda === m).reduce((s, x) => s + Number(x[campo]), 0), m)}</b>`).join('');
@@ -114,6 +116,7 @@ const ICONOS = {
   corazon: svg('<path d="M12 20s-7-4.500-7-10a4 4 0 0 1 7-2.600A4 4 0 0 1 19 10c0 5.500-7 10-7 10z"/><path d="M8 12h2l1-2 2 4 1-2h2"/>'),
   recibo_mas: svg('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M12 8v6M9 11h6"/>'),
   pesa: svg('<path d="M6.500 6.500v11M17.500 6.500v11M3.500 9v6M20.500 9v6M6.500 12h11"/>'),
+  nube: svg('<path d="M7 15a4 4 0 0 1-.6-7.95A5.5 5.5 0 0 1 17 8a3.5 3.5 0 0 1 .5 7z"/><path d="M8.500 18l-1 2.500M12.500 18l-1 2.500M16.500 18l-1 2.500"/>'),
   duda: svg('<circle cx="12" cy="12" r="9"/><path d="M9.6 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1.1.8-1.1 1.5M12 17h.01"/>'),
 };
 // Lo que pide atención y lo que se cargó desde la última vez que se miraron los avisos (por el bot o el Gmail).
@@ -267,6 +270,7 @@ const VISTAS = {
       `<a class="tarjeta ancha" href="#alimentacion" style="--t:var(--c-kcal);--i:${i++}"><span class="icono">${ICONOS.plato}</span><span class="nombre">Alimentación</span>${D.comidas ? estado(kcalDia(hoy()) > limiteKcal()) : ''}</a>` +
       `<a class="tarjeta ancha" href="#ejercicios" style="--t:var(--c-ej);--i:${i++}"><span class="icono">${ICONOS.pesa}</span><span class="nombre">Ejercicios</span></a>` +
       `<a class="tarjeta ancha" href="#salud" style="--t:var(--c-salud);--i:${i++}"><span class="icono">${ICONOS.corazon}</span><span class="nombre">Salud</span>${D.ajustes ? estado(ultimosConAviso().length > 0 || itemsSalud('citas').some(x => x.fecha >= hoy() && x.fecha <= sumarDias(hoy(), 1))) : ''}</a>` +
+      `<a class="tarjeta ancha" href="#clima" style="--t:var(--c-clima);--i:${i++}"><span class="icono">${ICONOS.nube}</span><span class="nombre">Clima</span></a>` +
       // Mi economía junta Gastos, Me deben, Debo yo, Facturas y Dólar: se pone en rojo si algo de adentro está pendiente
       `<a class="tarjeta ancha" href="#economia" style="--t:var(--c-gastos);--i:${i++}"><span class="icono">${ICONOS.billetera}</span><span class="nombre">Mi economía</span>${estado(vencida || abiertos('me_deben').length > 0 || abiertos('debo').length > 0)}</a>` +
       `<a class="tarjeta ancha" href="#avisos" style="--t:${atrasado ? 'var(--alerta)' : 'var(--ok)'};--i:${i++}"><span class="icono">${hayAvisos ? ICONOS.campana : ICONOS.ok}</span><span class="nombre">Avisos</span>${estado(atrasado)}</a>` +
@@ -314,6 +318,8 @@ const VISTAS = {
   salud_estudio: () => D.ajustes ? vistaEstudio() : faltaBase,
   salud_medicamentos: () => D.ajustes ? vistaMedicamentos() : faltaBase,
   salud_reservas: () => D.ajustes ? vistaReservas() : faltaBase,
+  clima: () => vistaClima(),
+  clima_campo: () => D.ajustes ? vistaCampo() : faltaBase,
   me_deben: () => vistaPrestamos('me_deben'),
   debo: () => vistaPrestamos('debo'),
   facturas() {
@@ -1101,6 +1107,169 @@ function vistaDiasEjercicio() {
     }).join('') : '<p class="sub nota">Cuando tildes los ejercicios de una rutina, quedan anotados acá en ese día, con sus minutos.</p>');
 }
 const pintarEjercicios = () => { if (tab === 'ejercicios') main.innerHTML = (PRUEBA ? '<div class="prueba">MODO DE PRUEBA: datos inventados, no se guardan.</div>' : '') + vistaEjercicios(); };
+// ---------- Clima: la lluvia de cada campo. Campos y registros van en ajustes (clima_campos, clima_lluvias), en la nube y privados. ----------
+// Lo automático sale de Open-Meteo (gratis, sin clave) por la ubicación del campo: se compara con el medidor y se puede usar en los días sin dato.
+let periodoClima = 'semana', mesClima = hoy().slice(0, 7);
+const camposClima = () => leerAjuste('clima_campos', []) || [];
+const lluvias = () => leerAjuste('clima_lluvias', []) || [];
+const mmTxt = v => (Math.round(v * 10) / 10).toLocaleString('es-UY') + ' mm';
+const delCampo = id => lluvias().filter(x => x.campo === id);
+const mmEntre = (id, desde, hasta) => delCampo(id).filter(x => x.fecha >= desde && x.fecha <= hasta).reduce((s, x) => s + Number(x.mm || 0), 0);
+const ORIGEN = { mano: 'a mano', foto: 'foto del medidor', auto: 'automático (Open-Meteo)', mail: 'por mail' };
+const finDeMes = m => { const [a, b] = m.split('-').map(Number); return m + '-' + String(new Date(Date.UTC(a, b, 0)).getUTCDate()).padStart(2, '0'); };
+const conUbicacion = c => c && c.lat != null && c.lon != null;
+// Semana = últimos 7 días; Mes = el mes elegido, día por día; Año = últimos 12 meses
+function puntosClima() {
+  if (periodoClima === 'anio') { const ms = []; let m = hoy().slice(0, 7); for (let i = 0; i < 12; i++) { ms.unshift(m); m = mesAnterior(m); } return ms.map(m => ({ f: m, desde: m + '-01', hasta: finDeMes(m), etiqueta: MESES[Number(m.slice(5)) - 1] })); }
+  const dias = periodoClima === 'semana' ? Array.from({ length: 7 }, (_, i) => sumarDias(hoy(), i - 6)) : Array.from({ length: Number(finDeMes(mesClima).slice(8)) }, (_, i) => mesClima + '-' + String(i + 1).padStart(2, '0'));
+  return dias.map(f => ({ f, desde: f, hasta: f, etiqueta: String(Number(f.slice(8))) }));
+}
+// Lluvia automática de Open-Meteo: archivo histórico (hasta hace una semana) + lo de los últimos días. Una vez por campo mientras se usa el programa.
+const AUTO = {};
+const autoEntre = (id, desde, hasta) => typeof AUTO[id] === 'object' ? Object.entries(AUTO[id]).filter(([f]) => f >= desde && f <= hasta).reduce((s, [, v]) => s + v, 0) : null;
+async function traerAuto(c) {
+  if (!conUbicacion(c) || AUTO[c.id]) return;
+  AUTO[c.id] = 'cargando';
+  const q = `latitude=${c.lat}&longitude=${c.lon}&daily=precipitation_sum&timezone=America%2FMontevideo`;
+  const pedir = u => fetch(u).then(r => r.ok ? r.json() : null).catch(() => null);
+  const [viejo, nuevo] = await Promise.all([pedir(`https://archive-api.open-meteo.com/v1/archive?${q}&start_date=${sumarDias(hoy(), -380)}&end_date=${sumarDias(hoy(), -7)}`), pedir(`https://api.open-meteo.com/v1/forecast?${q}&past_days=14&forecast_days=1`)]);
+  if (!viejo && !nuevo) AUTO[c.id] = 'error';
+  else {
+    const m = {};
+    for (const d of [viejo, nuevo]) (d?.daily?.time || []).forEach((f, i) => { const v = d.daily.precipitation_sum[i]; if (v != null && f < hoy()) m[f] = v; });
+    AUTO[c.id] = m;
+  }
+  if (tab === 'clima_campo' && campoSel === c.id) pintarClima();
+}
+const pintarClima = () => { if (tab.startsWith('clima')) { const y = window.scrollY; main.innerHTML = (PRUEBA ? '<div class="prueba">MODO DE PRUEBA: datos inventados, no se guardan.</div>' : '') + VISTAS[tab](); window.scrollTo(0, y); } };
+function vistaClima() {
+  if (!D.ajustes) return faltaBase;
+  const cs = camposClima(), h = hoy(), semana = sumarDias(h, -6), mesIni = h.slice(0, 7) + '-01';
+  const delMes = cs.map(c => [c, mmEntre(c.id, mesIni, h)]), mayor = Math.max(1, ...delMes.map(x => x[1]));
+  const cargar = cs.length ? `<label class="forma-gasto" style="--t:var(--c-ing)"><span>📷</span><b>Foto del medidor</b><small>Sacale una foto al pluviómetro y el asistente lee los milímetros</small><input id="foto-lluvia" type="file" accept="image/*" capture="environment" hidden></label>` +
+    `<button class="forma-gasto" id="lluvia-mano" style="--t:var(--c-debo)"><span>✍️</span><b>Cargarla a mano</b><small>Campo, día y milímetros</small></button>` : '';
+  const tiras = cs.map(c => `<button class="forma-gasto" data-campo="${esc(c.id)}" style="--t:var(--c-clima)"><span>🌧️</span><b>${esc(c.nombre)}</b><small>Hoy ${mmTxt(mmEntre(c.id, h, h))} · semana ${mmTxt(mmEntre(c.id, semana, h))} · mes ${mmTxt(mmEntre(c.id, mesIni, h))}</small></button>`).join('');
+  return (cs.length ? '<h2>Cargar lluvia</h2>' + cargar + '<h2>Mis campos</h2>' + tiras : '<p class="vacio">Todavía no tenés campos. Agregá el primero con «Campo nuevo».</p>') +
+    (cs.length > 1 ? `<h2>Lluvia de ${nombreMes(h.slice(0, 7))} por campo</h2>` + delMes.map(([c, v]) => `<button class="fila cat" data-campo="${esc(c.id)}"><span>${esc(c.nombre)}<i class="barra"><b style="width:${Math.max(3, Math.round(v / mayor * 100))}%"></b></i></span><span>${mmTxt(v)}</span></button>`).join('') : '') +
+    `<button class="forma-gasto" id="campo-nuevo" style="--t:var(--c-me)"><span>➕</span><b>Campo nuevo</b><small>Nombre y ubicación (para traer la lluvia automática de esa zona)</small></button>`;
+}
+// Barras del período: lo medido (azul) y una raya naranja con lo automático. Tocar una barra muestra el detalle abajo.
+const GL = {};
+function graficoLluvia(c) {
+  const ps = puntosClima().map(p => ({ ...p, v: mmEntre(c.id, p.desde, p.hasta), au: autoEntre(c.id, p.desde, p.hasta) }));
+  const max = Math.max(1, ...ps.map(p => Math.max(p.v, p.au || 0))) * 1.1, ralo = ps.length > 14, h = hoy();
+  GL.ps = ps;
+  return `<div class="graf-dias graf-lluvia"><div class="gd-barras">` +
+    ps.map((p, i) => `<button type="button" data-gl="${i}" class="${p.desde <= h && p.hasta >= h ? 'hoy' : ''}" aria-label="${esc(p.etiqueta)}: ${mmTxt(p.v)}"><b style="height:${p.v ? Math.max(2, p.v / max * 100) : 0}%"></b>${p.au ? `<i class="gl-auto" style="bottom:${p.au / max * 100}%"></i>` : ''}</button>`).join('') + '</div>' +
+    `<div class="gd-dias">${ps.map((p, i) => `<span>${!ralo || i === 0 || (i + 1) % 5 === 0 ? p.etiqueta : ''}</span>`).join('')}</div>` +
+    (typeof AUTO[c.id] === 'object' ? '<p class="gl-leyenda"><span class="gl-m"></span>medido <span class="gl-a"></span>automático</p>' : '') +
+    `<p class="gd-info" id="gl-info">Tocá una barra para ver ese ${periodoClima === 'anio' ? 'mes' : 'día'}.</p></div>`;
+}
+function verLluvia(b) {
+  const p = GL.ps?.[b.dataset.gl]; if (!p) return;
+  b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('elegida', x === b));
+  const nd = periodoClima === 'anio' ? nombreMes(p.f) : p.f === hoy() ? 'hoy ' + dia(p.f).slice(0, 5) : NOMBRE_DIA(p.f) + ' ' + dia(p.f).slice(0, 5);
+  $('#gl-info').innerHTML = `<b>${esc(nd[0].toUpperCase() + nd.slice(1))}: ${mmTxt(p.v)}</b>` + (p.au != null ? ` · automático ${mmTxt(p.au)}` : '');
+}
+const diasSinDato = (c, desde, hasta) => typeof AUTO[c.id] === 'object' ? Object.entries(AUTO[c.id]).filter(([f, v]) => f >= desde && f <= hasta && v >= 0.5 && !delCampo(c.id).some(x => x.fecha === f)) : [];
+function vistaCampo() {
+  const c = camposClima().find(x => x.id === campoSel); if (!c) return '<p class="vacio">No encontré el campo.</p>';
+  const ps = puntosClima(), desde = ps[0].desde, hasta = ps.at(-1).hasta, a = AUTO[c.id];
+  const regs = delCampo(c.id).filter(x => x.fecha >= desde && x.fecha <= hasta).sort((x, y) => y.fecha.localeCompare(x.fecha) || String(y.id).localeCompare(String(x.id)));
+  const total = regs.reduce((s, x) => s + Number(x.mm || 0), 0), conLluvia = new Set(regs.filter(x => Number(x.mm) > 0).map(x => x.fecha)).size, autoTot = autoEntre(c.id, desde, hasta), faltan = diasSinDato(c, desde, hasta).length;
+  const seg = `<div class="seg">${[['semana', 'Semana'], ['mes', 'Mes'], ['anio', 'Año']].map(([v, t]) => `<label><input type="radio" name="periodo-clima" value="${v}"${periodoClima === v ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
+  const nota = !conUbicacion(c) ? '<p class="sub nota">Poné la ubicación del campo (✎ Editar campo) y te muestro también la lluvia automática de la zona para comparar.</p>'
+    : a === 'error' ? '<p class="sub nota alerta">No se pudo traer la lluvia automática. Probá más tarde.</p>' : typeof a !== 'object' ? '<p class="sub nota">Buscando la lluvia automática de la zona…</p>' : '';
+  return seg + (periodoClima === 'mes' ? `<input type="month" id="mes-clima" value="${mesClima}" max="${hoy().slice(0, 7)}" aria-label="Mes">` : '') +
+    totales([['Medido', `<b>${mmTxt(total)}</b>`], ['Días con lluvia', `<b>${conLluvia}</b>`], ...(autoTot != null ? [['Automático', `<b>${mmTxt(autoTot)}</b>`]] : [])]) +
+    graficoLluvia(c) + nota +
+    (faltan ? `<button class="forma-gasto" id="usar-auto" style="--t:var(--c-dolar)"><span>🛰️</span><b>Completar con lo automático</b><small>${faltan} ${faltan > 1 ? 'días' : 'día'} con lluvia en la zona que no ${faltan > 1 ? 'tenés anotados' : 'tenés anotado'}</small></button>` : '') +
+    '<h2>Registros</h2>' + (regs.length ? regs.map(x => `<button class="fila" data-lluvia="${esc(x.id)}"><span>${esc(dia(x.fecha))}<span class="sub">${esc([ORIGEN[x.origen] || 'a mano', x.nota].filter(Boolean).join(' · '))}</span></span><span>${esc(mmTxt(Number(x.mm)))}</span></button>`).join('') : '<p class="vacio">No hay lluvia anotada en este período.</p>') +
+    '<div class="atajos"><button class="exportar" id="editar-campo">✎ Editar campo</button></div>';
+}
+// «-34.77, -55.60» o un enlace de Google Maps con las coordenadas (…/@-34.77,-55.60,15z o ?q=-34.77,-55.60)
+const leerUbicacion = t => { const m = String(t || '').match(/(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/); return m ? { lat: Number(m[1]), lon: Number(m[2]) } : null; };
+function formCampo(c) {
+  dialogo(c ? 'Editar campo' : 'Campo nuevo', campo('nombre', 'Nombre', 'required maxlength="60" placeholder="Ej.: San Luis"') +
+    campo('ubicacion', 'Ubicación (opcional)', 'placeholder="Enlace de Google Maps o -34.77, -55.60"') +
+    '<button type="button" class="exportar" id="ubicacion-aqui">📍 Estoy en el campo: usar mi ubicación</button><p class="sub">Con la ubicación traigo sola la lluvia de esa zona (Open-Meteo) para compararla con tu medidor.</p>',
+    [['Guardar', f => {
+      const u = String(f.ubicacion || '').trim(), pos = u ? leerUbicacion(u) : null;
+      if (u && !pos) throw new Error('No entendí la ubicación. Pegá un enlace de Google Maps que tenga los números, o latitud, longitud.');
+      const nuevo = { ...(c || {}), id: c?.id || 'cp' + Date.now().toString(36), nombre: f.nombre.trim(), lat: pos?.lat ?? null, lon: pos?.lon ?? null };
+      delete AUTO[nuevo.id];
+      return ponerAjuste('clima_campos', [...camposClima().filter(x => x.id !== nuevo.id), nuevo]);
+    }, 'si'], ...(c ? [['Borrar', async () => {
+      const n = delCampo(c.id).length;
+      if (!confirm(`¿Borrar ${c.nombre}${n ? ` y sus ${n} registros de lluvia` : ''}? No se puede deshacer.`)) return false;
+      await ponerAjuste('clima_lluvias', lluvias().filter(x => x.campo !== c.id));
+      await ponerAjuste('clima_campos', camposClima().filter(x => x.id !== c.id));
+      campoSel = null; location.hash = 'clima';
+    }]] : [])]);
+  poner(c ? { nombre: c.nombre, ubicacion: conUbicacion(c) ? `${c.lat}, ${c.lon}` : '' } : {});
+}
+// previo: lo que leyó la foto del medidor, para revisar antes de guardar
+function formLluvia(x, campoId, previo) {
+  const cs = camposClima();
+  if (!cs.length) return formCampo();
+  dialogo(x ? 'Editar lluvia' : previo ? 'Revisá y guardá' : 'Cargar lluvia', (previo?.nota ? `<p class="sub">${esc(previo.nota)}</p>` : '') +
+    lista('campo', 'Campo', cs.map(c => [c.id, c.nombre])) + campo('fecha', 'Día', `type="date" max="${hoy()}" required`) +
+    campo('mm', 'Milímetros', 'type="number" step="0.1" min="0" max="500" inputmode="decimal" required') + campo('nota', 'Nota (opcional)', 'maxlength="100" placeholder="Ej.: con granizo"'),
+    [['Guardar', f => {
+      const nuevo = { id: x?.id || 'll' + Date.now().toString(36), campo: f.campo, fecha: f.fecha, mm: Number(f.mm), origen: x && x.origen !== 'auto' ? x.origen : previo?.origen || 'mano' };
+      if (f.nota.trim()) nuevo.nota = f.nota.trim();
+      // lo medido reemplaza a lo automático de ese día
+      return ponerAjuste('clima_lluvias', [...lluvias().filter(y => y.id !== nuevo.id && !(y.origen === 'auto' && y.campo === nuevo.campo && y.fecha === nuevo.fecha)), nuevo]);
+    }, 'si'], ...(x ? [['Borrar', async () => { if (!confirm('¿Borrar este registro de lluvia?')) return false; await ponerAjuste('clima_lluvias', lluvias().filter(y => y.id !== x.id)); }]] : [])]);
+  poner(x ? { campo: x.campo, fecha: x.fecha, mm: x.mm, nota: x.nota || '' } : { campo: campoId || cs[0].id, fecha: previo?.fecha || hoy(), mm: previo?.mm ?? '', nota: '' });
+}
+// Foto del pluviómetro: el asistente lee los milímetros (y la fecha si se ve). La foto no se guarda.
+async function lluviaDesdeFoto(archivo) {
+  dialogo('Leyendo el medidor…', '<p>Un momento, estoy mirando la foto.</p>', []);
+  let r;
+  try {
+    if (PRUEBA) r = await new Promise(ok => setTimeout(() => ok({ mm: 23.5, nota: 'Inventado: en el modo de prueba no se mira la foto.' }), 900));
+    else {
+      const imagen = await achicarFoto(archivo);
+      if (Date.now() > ses.vence) await auth('refresh_token', { refresh_token: ses.refresh });
+      const res = await fetch(`${C.url}/functions/v1/bot?leer=lluvia`, { method: 'POST', headers: { apikey: C.anon, Authorization: 'Bearer ' + ses.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ imagen }) });
+      r = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(r.error || 'No se pudo leer la foto (' + res.status + ').');
+    }
+  } catch (e) {
+    dlg.close();
+    return dialogo('No se pudo leer', `<p class="alerta">${esc(e.message || 'Probá de nuevo.')}</p><p>Podés cargarla a mano.</p>`, []);
+  }
+  dlg.close();
+  formLluvia(null, tab === 'clima_campo' ? campoSel : null, { mm: r.mm, fecha: r.fecha, origen: 'foto', nota: 'Lo leí de la foto. Elegí el campo y revisá los milímetros antes de guardar.' + (r.nota ? ' ' + r.nota : '') });
+}
+async function usarAuto() {
+  const c = camposClima().find(x => x.id === campoSel), ps = puntosClima(), l = diasSinDato(c, ps[0].desde, ps.at(-1).hasta);
+  if (!l.length || !confirm(`¿Anotar ${l.length} ${l.length > 1 ? 'días' : 'día'} con la lluvia automática? Después podés corregir cualquiera con lo que marque tu medidor.`)) return;
+  await ponerAjuste('clima_lluvias', [...lluvias(), ...l.map(([f, v], i) => ({ id: 'la' + Date.now().toString(36) + i, campo: c.id, fecha: f, mm: Math.round(v * 10) / 10, origen: 'auto' }))]);
+  await pintar();
+}
+main.addEventListener('click', e => {
+  const cp = e.target.closest('[data-campo]'); if (cp) { campoSel = cp.dataset.campo; location.hash = 'clima_campo'; return; }
+  const gl = e.target.closest('[data-gl]'); if (gl) return verLluvia(gl);
+  const ll = e.target.closest('[data-lluvia]'); if (ll) return formLluvia(lluvias().find(x => x.id === ll.dataset.lluvia));
+  if (e.target.closest('#lluvia-mano')) return formLluvia();
+  if (e.target.closest('#campo-nuevo')) return formCampo();
+  if (e.target.closest('#editar-campo')) return formCampo(camposClima().find(x => x.id === campoSel));
+  if (e.target.closest('#usar-auto')) return usarAuto().catch(fallo);
+});
+main.addEventListener('change', e => {
+  if (e.target.name === 'periodo-clima') { periodoClima = e.target.value; pintarClima(); }
+  if (e.target.id === 'mes-clima' && e.target.value) { mesClima = e.target.value; pintarClima(); }
+  if (e.target.id === 'foto-lluvia' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; lluviaDesdeFoto(f).catch(fallo); }
+});
+dlg.addEventListener('click', e => {
+  const b = e.target.closest('#ubicacion-aqui'); if (!b) return;
+  if (!navigator.geolocation) { b.textContent = 'Este teléfono no da la ubicación'; return; }
+  b.textContent = 'Buscando dónde estás…';
+  navigator.geolocation.getCurrentPosition(p => { dlg.querySelector('[name=ubicacion]').value = p.coords.latitude.toFixed(4) + ', ' + p.coords.longitude.toFixed(4); b.textContent = '📍 Listo, ubicación puesta'; },
+    () => { b.textContent = 'No se pudo: permití la ubicación y probá de nuevo'; }, { enableHighAccuracy: true, timeout: 15000 });
+});
 // ---------- Salud: mis datos (fijos) y los controles de peso y presión. Todo va en la tabla ajustes, en la nube y privado. ----------
 const leerAjuste = (clave, def) => { try { return JSON.parse((D.ajustes || []).find(x => x.clave === clave)?.valor) ?? def; } catch { return def; } };
 async function ponerAjuste(clave, valor) {
@@ -1540,8 +1709,10 @@ async function pintar() {
   if (tab === 'dolar') traerHistoria();
   if (tab === 'agenda') traerAgenda();
   if (tab === 'asistente') traerMails();
+  const campoVisto = tab === 'clima_campo' && camposClima().find(x => x.id === campoSel);
+  if (campoVisto) traerAuto(campoVisto);
   document.body.dataset.pantalla = tab;
-  $('#titulo').textContent = tab === 'categoria' ? catSel.split('|')[0] : PANTALLAS[tab];
+  $('#titulo').textContent = tab === 'categoria' ? catSel.split('|')[0] : campoVisto ? campoVisto.nombre : PANTALLAS[tab];
   $('#volver').hidden = tab === 'inicio';
   $('#irinicio').hidden = tab === 'inicio'; // en Asistente va más arriba, para no tapar el cuadro de escribir (estilo.css)
   // Dentro del Asistente (Mi día, o una charla abierta como la de los mails) el botón vuelve al Asistente, no afuera del todo.
@@ -1668,6 +1839,8 @@ const NUEVO = {
   salud_estudios: () => formSalud('estudios'),
   salud_medicamentos: () => formSalud('medicamentos'),
   salud_reservas: () => formSalud('citas'),
+  clima: () => formLluvia(),
+  clima_campo: () => formLluvia(null, campoSel),
   facturas: () => dialogo('Nueva factura', desplegable('empresa', 'Empresa', D.facturas.map(f => f.empresa), EMPRESAS) + CASAS + MONTO + MONEDA + campo('vence', 'Vence', 'type="date"'),
     [['Guardar', f => db.ins('facturas', { empresa: elegido(f, 'empresa'), propiedad: f.propiedad || null, monto: f.monto, moneda: f.moneda, vence: f.vence || null }), 'si']]),};
 
