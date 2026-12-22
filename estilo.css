@@ -498,3 +498,5 @@ body[data-pantalla="noticias"] { --sec: var(--c-noticias); }
 #urgentes-vistas { text-align: center; color: var(--alerta); }
 .guardados { margin-top: 22px; }
 .guardados .fila-comida .noticia { flex: 1; min-width: 0; }
+.clima-cargar { margin-bottom: 84px; }
+.clima-cargar .dentro { padding: 12px 12px 2px; }

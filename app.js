@@ -1461,9 +1461,12 @@ function vistaClima() {
   const pestañas = cs.length ? `<div class="seg pestañas-clima">${[['lluvia', '🌧️ Lluvia'], ['pronostico', '🌤️ Pronóstico']].map(([v, t]) => `<label><input type="radio" name="vista-clima" value="${v}"${climaVista === v ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>` : '';
   if (cs.length && climaVista === 'pronostico') return pestañas + vistaPronostico(cs);
   const nuevo = `<button class="forma-gasto" id="campo-nuevo" style="--t:var(--c-me)"><span>➕</span><b>Campo nuevo</b><small>Nombre y ubicación (para traer la lluvia automática de esa zona)</small></button>`;
-  // arriba los campos (ubicaciones), después las formas de cargar la lluvia (pedido del usuario)
-  return pestañas + (cs.length ? '<h2>Mis campos</h2>' + filtro + tiras + nuevo + (cargar ? '<h2>Cargar lluvia</h2>' + cargar : '') : '<p class="vacio">Todavía no tenés campos. Agregá el primero con «Campo nuevo».</p>' + nuevo) +
-    (cs.length > 1 ? `<h2>Lluvia de ${nombreMes(h.slice(0, 7))} por campo</h2>` + delMes.map(([c, v]) => `<button class="fila cat" data-campo="${esc(c.id)}"><span>${esc(c.nombre)}${soloAuto(c) ? ' <small>(automático)</small>' : ''}<i class="barra"><b style="width:${Math.max(3, Math.round(v / mayor * 100))}%"></b></i></span><span>${mmTxt(v)}</span></button>`).join('') : '');
+  // primero los campos, debajo la lluvia del mes, y lo de cargar y agregar en un desplegable (pedido del usuario)
+  if (!cs.length) return '<p class="vacio">Todavía no tenés campos. Agregá el primero con «Campo nuevo».</p>' + nuevo;
+  const k = 'clima-cargar';
+  return pestañas + '<h2>Mis campos</h2>' + filtro + tiras +
+    (cs.length > 1 ? `<h2>Lluvia de ${nombreMes(h.slice(0, 7))} por campo</h2>` + delMes.map(([c, v]) => `<button class="fila cat" data-campo="${esc(c.id)}"><span>${esc(c.nombre)}${soloAuto(c) ? ' <small>(automático)</small>' : ''}<i class="barra"><b style="width:${Math.max(3, Math.round(v / mayor * 100))}%"></b></i></span><span>${mmTxt(v)}</span></button>`).join('') : '') +
+    `<details class="hist-dia guardados clima-cargar" data-abre="${k}"${abiertos.has(k) ? ' open' : ''}><summary><b>${cargar ? 'Cargar lluvia y agregar campos' : 'Agregar campos'}</b><small>${cargar ? 'Foto del medidor, a mano o campo nuevo' : 'Campo nuevo'}</small></summary><div class="dentro">${cargar + nuevo}</div></details>`;
 }
 // Barras del período: lo medido (azul) y una raya naranja con lo automático. Tocar una barra muestra el detalle abajo.
 const GL = {};
