@@ -1310,9 +1310,10 @@ function vistaClima() {
   // dos pestañas: Lluvia (lo medido) y Pronóstico (los próximos 7 días de cada campo)
   const pestañas = cs.length ? `<div class="seg pestañas-clima">${[['lluvia', '🌧️ Lluvia'], ['pronostico', '🌤️ Pronóstico']].map(([v, t]) => `<label><input type="radio" name="vista-clima" value="${v}"${climaVista === v ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>` : '';
   if (cs.length && climaVista === 'pronostico') return pestañas + vistaPronostico(cs);
-  return pestañas + (cs.length ? '<h2>Cargar lluvia</h2>' + cargar + '<h2>Mis campos</h2>' + tiras : '<p class="vacio">Todavía no tenés campos. Agregá el primero con «Campo nuevo».</p>') +
-    (cs.length > 1 ? `<h2>Lluvia de ${nombreMes(h.slice(0, 7))} por campo</h2>` + delMes.map(([c, v]) => `<button class="fila cat" data-campo="${esc(c.id)}"><span>${esc(c.nombre)}<i class="barra"><b style="width:${Math.max(3, Math.round(v / mayor * 100))}%"></b></i></span><span>${mmTxt(v)}</span></button>`).join('') : '') +
-    `<button class="forma-gasto" id="campo-nuevo" style="--t:var(--c-me)"><span>➕</span><b>Campo nuevo</b><small>Nombre y ubicación (para traer la lluvia automática de esa zona)</small></button>`;
+  const nuevo = `<button class="forma-gasto" id="campo-nuevo" style="--t:var(--c-me)"><span>➕</span><b>Campo nuevo</b><small>Nombre y ubicación (para traer la lluvia automática de esa zona)</small></button>`;
+  // arriba los campos (ubicaciones), después las formas de cargar la lluvia (pedido del usuario)
+  return pestañas + (cs.length ? '<h2>Mis campos</h2>' + tiras + nuevo + '<h2>Cargar lluvia</h2>' + cargar : '<p class="vacio">Todavía no tenés campos. Agregá el primero con «Campo nuevo».</p>' + nuevo) +
+    (cs.length > 1 ? `<h2>Lluvia de ${nombreMes(h.slice(0, 7))} por campo</h2>` + delMes.map(([c, v]) => `<button class="fila cat" data-campo="${esc(c.id)}"><span>${esc(c.nombre)}<i class="barra"><b style="width:${Math.max(3, Math.round(v / mayor * 100))}%"></b></i></span><span>${mmTxt(v)}</span></button>`).join('') : '');
 }
 // Barras del período: lo medido (azul) y una raya naranja con lo automático. Tocar una barra muestra el detalle abajo.
 const GL = {};
@@ -1353,10 +1354,18 @@ const leerUbicacion = t => { const m = String(t || '').match(/(-?\d{1,2}\.\d+)\s
 function formCampo(c) {
   dialogo(c ? 'Editar campo' : 'Campo nuevo', campo('nombre', 'Nombre', 'required maxlength="60" placeholder="Ej.: San Luis"') +
     campo('ubicacion', 'Ubicación (opcional)', 'placeholder="Enlace de Google Maps o -34.77, -55.60"') +
-    '<button type="button" class="exportar" id="ubicacion-aqui">📍 Estoy en el campo: usar mi ubicación</button><p class="sub">Si no estás en el campo: en Google Maps mantené apretado el dedo sobre el campo, copiá los dos números que aparecen (ej.: -34.7712, -55.6034) y pegalos arriba.</p><p class="sub">Con la ubicación traigo sola la lluvia de esa zona y el pronóstico (Open-Meteo).</p>',
-    [['Guardar', f => {
-      const u = String(f.ubicacion || '').trim(), pos = u ? leerUbicacion(u) : null;
-      if (u && !pos) throw new Error('No entendí la ubicación. Pegá un enlace de Google Maps que tenga los números, o latitud, longitud.');
+    '<button type="button" class="exportar" id="ubicacion-aqui">📍 Estoy en el campo: usar mi ubicación</button><p class="sub">Si no estás en el campo: en Google Maps mantené apretado el dedo sobre el campo, tocá «Compartir», copiá el enlace y pegalo arriba (o los dos números, ej.: -34.7712, -55.6034).</p><p class="sub">Con la ubicación traigo sola la lluvia de esa zona y el pronóstico (Open-Meteo).</p>',
+    [['Guardar', async f => {
+      const u = String(f.ubicacion || '').trim();
+      let pos = u ? leerUbicacion(u) : null;
+      // enlace corto de Google Maps (maps.app.goo.gl): lo abre el asistente y trae los números
+      if (u && !pos && /goo\.gl|google\.[a-z.]+\/maps/i.test(u)) {
+        if (PRUEBA) throw new Error('En el modo de prueba no se abren los enlaces cortos.');
+        $('#err').textContent = 'Abriendo el enlace…';
+        pos = await pedirAsistente({ enlace: u }, 'ubicacion');
+        $('#err').textContent = '';
+      }
+      if (u && !pos) throw new Error('No entendí la ubicación. Pegá el enlace de Google Maps o los dos números (latitud, longitud).');
       const nuevo = { ...(c || {}), id: c?.id || 'cp' + Date.now().toString(36), nombre: f.nombre.trim(), lat: pos?.lat ?? null, lon: pos?.lon ?? null };
       delete AUTO[nuevo.id];
       return ponerAjuste('clima_campos', [...camposClima().filter(x => x.id !== nuevo.id), nuevo]);
