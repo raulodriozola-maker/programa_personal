@@ -87,7 +87,7 @@ function datosDePrueba() {
 const db = PRUEBA ? datosDePrueba() : remoto;
 
 // ---------- Pantallas ----------
-const PANTALLAS = { inicio: 'Asistente personal', gastos: 'Gastos', me_deben: 'Me deben', debo: 'Debo yo', facturas: 'Facturas', avisos: 'Avisos', repetidos: 'Se repiten cada mes', graficos: 'Gráficos', buscar: 'Buscar', categorias: 'Categorías', categoria: 'Categoría', dolar: 'Dólar', asistente: 'Asistente', agenda: 'Mi día', alimentacion: 'Alimentación', tabla_kcal: 'Tabla de calorías', ejercicios: 'Ejercicios', economia: 'Mi economía', ingresar: 'Ingresar gasto', salud: 'Salud', salud_controles: 'Peso y presión', salud_iphone: 'Salud del iPhone',salud_estudios: 'Estudios', salud_estudio: 'Estudio', salud_medicamentos: 'Medicamentos', salud_reservas: 'Reservas', clima: 'Clima', clima_campo: 'Campo' };
+const PANTALLAS = { inicio: 'Asistente personal', gastos: 'Gastos', me_deben: 'Me deben', debo: 'Debo yo', facturas: 'Facturas', avisos: 'Avisos', repetidos: 'Se repiten cada mes', graficos: 'Gráficos', buscar: 'Buscar', categorias: 'Categorías', categoria: 'Categoría', dolar: 'Dólar', asistente: 'Asistente', agenda: 'Mi día', alimentacion: 'Alimentación', tabla_kcal: 'Tabla de calorías', ejercicios: 'Ejercicios', economia: 'Mi economía', ingresar: 'Ingresar gasto', salud: 'Salud', salud_controles: 'Peso y presión', salud_iphone: 'Salud del iPhone',salud_estudios: 'Estudios', salud_estudio: 'Estudio', salud_medicamentos: 'Medicamentos', salud_reservas: 'Reservas', clima: 'Clima', clima_campo: 'Campo', noticias: 'Noticias' };
 const SUBPANTALLAS = ['repetidos', 'graficos', 'categorias', 'categoria', 'buscar'];
 const ATRAS = tab => tab === 'categoria' ? 'categorias' : tab === 'tabla_kcal' ? 'alimentacion' : tab === 'agenda' ? 'asistente' : tab === 'salud_estudio' ? 'salud_estudios' : tab === 'clima_campo' ? 'clima' : tab.startsWith('salud_') ? 'salud' : SUBPANTALLAS.includes(tab) ? 'gastos' : ['gastos', 'me_deben', 'debo', 'facturas', 'dolar', 'ingresar'].includes(tab) ? 'economia' : 'inicio'; // cuelgan de Gastos: el "volver" va a Gastos
 const deLaDireccion = () => { const h = location.hash.slice(1); return Object.hasOwn(PANTALLAS, h) && !(h === 'categoria' && !catSel) ? (h === 'salud_estudio' && !estSel ? 'salud_estudios' : h === 'clima_campo' && !campoSel ? 'clima' : h) : 'inicio'; };
@@ -116,6 +116,7 @@ const ICONOS = {
   corazon: svg('<path d="M12 20s-7-4.500-7-10a4 4 0 0 1 7-2.600A4 4 0 0 1 19 10c0 5.500-7 10-7 10z"/><path d="M8 12h2l1-2 2 4 1-2h2"/>'),
   recibo_mas: svg('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M12 8v6M9 11h6"/>'),
   pesa: svg('<path d="M6.500 6.500v11M17.500 6.500v11M3.500 9v6M20.500 9v6M6.500 12h11"/>'),
+  diario: svg('<path d="M4 5h13v14a1 1 0 0 0 1 1H6a2 2 0 0 1-2-2z"/><path d="M17 9h3v9a2 2 0 0 1-2 2"/><path d="M7 9h7M7 12.500h7M7 16h4"/>'),
   nube: svg('<path d="M7 15a4 4 0 0 1-.6-7.95A5.5 5.5 0 0 1 17 8a3.5 3.5 0 0 1 .5 7z"/><path d="M8.500 18l-1 2.500M12.500 18l-1 2.500M16.500 18l-1 2.500"/>'),
   duda: svg('<circle cx="12" cy="12" r="9"/><path d="M9.6 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1.1.8-1.1 1.5M12 17h.01"/>'),
 };
@@ -271,6 +272,7 @@ const VISTAS = {
       `<a class="tarjeta ancha" href="#ejercicios" style="--t:var(--c-ej);--i:${i++}"><span class="icono">${ICONOS.pesa}</span><span class="nombre">Ejercicios</span></a>` +
       `<a class="tarjeta ancha" href="#salud" style="--t:var(--c-salud);--i:${i++}"><span class="icono">${ICONOS.corazon}</span><span class="nombre">Salud</span>${D.ajustes ? estado(ultimosConAviso().length > 0 || itemsSalud('citas').some(x => x.fecha >= hoy() && x.fecha <= sumarDias(hoy(), 1))) : ''}</a>` +
       `<a class="tarjeta ancha" href="#clima" style="--t:var(--c-clima);--i:${i++}"><span class="icono">${ICONOS.nube}</span><span class="nombre">Clima</span></a>` +
+      `<a class="tarjeta ancha" href="#noticias" style="--t:var(--c-noticias);--i:${i++}"><span class="icono">${ICONOS.diario}</span><span class="nombre">Noticias</span></a>` +
       // Mi economía junta Gastos, Me deben, Debo yo, Facturas y Dólar: se pone en rojo si algo de adentro está pendiente
       `<a class="tarjeta ancha" href="#economia" style="--t:var(--c-gastos);--i:${i++}"><span class="icono">${ICONOS.billetera}</span><span class="nombre">Mi economía</span>${estado(vencida || abiertos('me_deben').length > 0 || abiertos('debo').length > 0)}</a>` +
       `<a class="tarjeta ancha" href="#avisos" style="--t:${atrasado ? 'var(--alerta)' : 'var(--ok)'};--i:${i++}"><span class="icono">${hayAvisos ? ICONOS.campana : ICONOS.ok}</span><span class="nombre">Avisos</span>${estado(atrasado)}</a>` +
@@ -319,6 +321,7 @@ const VISTAS = {
   salud_medicamentos: () => D.ajustes ? vistaMedicamentos() : faltaBase,
   salud_reservas: () => D.ajustes ? vistaReservas() : faltaBase,
   clima: () => vistaClima(),
+  noticias: () => vistaNoticias(),
   clima_campo: () => D.ajustes ? vistaCampo() : faltaBase,
   me_deben: () => vistaPrestamos('me_deben'),
   debo: () => vistaPrestamos('debo'),
@@ -1107,6 +1110,83 @@ function vistaDiasEjercicio() {
     }).join('') : '<p class="sub nota">Cuando tildes los ejercicios de una rutina, quedan anotados acá en ese día, con sus minutos.</p>');
 }
 const pintarEjercicios = () => { if (tab === 'ejercicios') main.innerHTML = (PRUEBA ? '<div class="prueba">MODO DE PRUEBA: datos inventados, no se guardan.</div>' : '') + vistaEjercicios(); };
+// ---------- Noticias de ganadería y frigoríficos: las trae el bot (Google Noticias por tema + precios de la semana de la ACG). ----------
+// Los temas se pueden cambiar (ajustes noticias_temas); sin cambios usa los de fábrica del bot.
+const TEMAS_FABRICA = ['Frigoríficos', 'Hacienda y precios', 'INAC y exportación', 'Gremiales y comunicados', 'MGAP y sanidad'];
+let noticiasDatos = null, noticiasError = '', noticiasTema = '', resumenNot = null, pidiendoNot = false;
+const temasPropios = () => leerAjuste('noticias_temas', null);
+const NOTICIAS_PRUEBA = () => {
+  const h = n => new Date(Date.now() - n * 3600e3).toISOString();
+  return { acg: { semana: 'N°51 (del 15/12/2026 - 21/12/2026)', precios: [['Novillo', 5.68], ['Vaca', 5.18], ['Vaquillona', 5.6]] }, temas: TEMAS_FABRICA, noticias: [
+    [2, 'Frigoríficos', 'FOICA anunció paros el 24 y 26 de diciembre en los frigoríficos (inventada)', 'uy press'], [5, 'MGAP y sanidad', 'Capacitación gratuita para productores en el control de la garrapata (inventada)', 'Todo El Campo'],
+    [9, 'Frigoríficos', 'Pararán 24 horas el frigorífico de San José por el conflicto nacional (inventada)', 'San José Ahora'], [14, 'INAC y exportación', 'Consumo récord: 104 kilos de carne por habitante en 2026 (inventada)', 'Cadena del Mar'],
+    [26, 'Hacienda y precios', 'Ganado gordo: mercado firme y leve mejora de precios (inventada)', 'Todo El Campo'], [30, 'Gremiales y comunicados', 'La Federación Rural pide reglas claras en el conflicto de la carne (inventada)', 'El Observador'],
+    [50, 'INAC y exportación', 'El ganado de corral representará el 24% de la faena (inventada)', 'Blasina y Asociados'], [75, 'Frigoríficos', 'Reabrió un frigorífico en Paso de los Toros con 110 trabajadores (inventada)', 'GUB.UY'],
+  ].map(([hs, tema, titulo, fuente]) => ({ fecha: h(hs), tema, titulo, fuente, link: 'https://news.google.com/' })) };
+};
+async function traerNoticiasApp(actualizar = false) {
+  if (pidiendoNot || (noticiasDatos && !actualizar)) return;
+  pidiendoNot = true; noticiasError = '';
+  try { noticiasDatos = PRUEBA ? await new Promise(ok => setTimeout(() => ok(NOTICIAS_PRUEBA()), 500)) : await pedirAsistente({ temas: temasPropios(), actualizar }, 'noticias'); }
+  catch (e) { noticiasError = e.message || 'No pude traer las noticias.'; }
+  pidiendoNot = false;
+  if (tab === 'noticias') pintarNoticias();
+}
+const pintarNoticias = () => { if (tab === 'noticias') { const y = window.scrollY; main.innerHTML = (PRUEBA ? '<div class="prueba">MODO DE PRUEBA: datos inventados, no se guardan.</div>' : '') + vistaNoticias(); window.scrollTo(0, y); } };
+const HORA_UY = new Intl.DateTimeFormat('es-UY', { timeZone: 'America/Montevideo', hour: '2-digit', minute: '2-digit', hour12: false });
+const DIA_UY = f => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Montevideo' }).format(new Date(f));
+function vistaNoticias() {
+  const d = noticiasDatos;
+  const acg = d?.acg ? `<a class="acg" href="https://acg.com.uy/ganado-gordo/" target="_blank" rel="noopener noreferrer"><small>Ganado gordo · ACG · semana ${esc(d.acg.semana)}</small>` +
+    `<span class="acg-precios">${d.acg.precios.map(([c, v]) => `<span>${esc(c)}<b>${String(v.toFixed(2)).replace('.', ',')}</b></span>`).join('')}</span><small>US$ por kilo en cuarta balanza · tocá para ver todas las categorías</small></a>` : '';
+  if (!d) return noticiasError ? `<p class="alerta">${esc(noticiasError)}</p><div class="atajos"><button class="exportar" id="noticias-actualizar">↻ Probar de nuevo</button></div>` : '<p class="vacio">Buscando las noticias de ganadería y frigoríficos…</p>';
+  const temas = d.temas || [], l = d.noticias.filter(n => !noticiasTema || n.tema === noticiasTema);
+  const chips = `<div class="chips-not">${[['', 'Todas', d.noticias.length], ...temas.map(t => [t, t, d.noticias.filter(n => n.tema === t).length])].map(([v, t, n]) =>
+    `<label><input type="radio" name="tema-not" value="${esc(v)}"${noticiasTema === v ? ' checked' : ''}><span>${esc(t)} <small>${n}</small></span></label>`).join('')}</div>`;
+  const resumen = resumenNot === 'pidiendo' ? '<p class="sub nota">✦ Leyendo los títulos para resumirte la semana…</p>'
+    : resumenNot ? `<div class="resumen-not"><b>✦ Lo más importante de la semana</b>${esc(resumenNot).split('\n').filter(Boolean).map(x => `<p>${x}</p>`).join('')}</div>`
+    : `<button class="forma-gasto" id="noticias-resumen" style="--t:var(--acento)"><span>✦</span><b>Resumen de la semana</b><small>El asistente te cuenta en 5 renglones lo más importante</small></button>`;
+  const h = hoy(), ayer = sumarDias(h, -1);
+  let grupo = '';
+  const lista = l.map(n => {
+    const f = n.fecha ? DIA_UY(n.fecha) : '', g = f === h ? 'Hoy' : f === ayer ? 'Ayer' : 'Antes';
+    const cab = g !== grupo ? (grupo = g, `<h2>${g}</h2>`) : '';
+    const cuando = !f ? '' : f === h || f === ayer ? HORA_UY.format(new Date(n.fecha)) : dia(f).slice(0, 5);
+    return cab + `<a class="fila noticia" href="${esc(n.link)}" target="_blank" rel="noopener noreferrer"><span>${esc(n.titulo)}<span class="sub">${esc([n.fuente, cuando, noticiasTema ? '' : n.tema].filter(Boolean).join(' · '))}</span></span></a>`;
+  }).join('');
+  return acg + resumen + chips + (lista || '<p class="vacio">No hay noticias de este tema en los últimos 7 días.</p>') +
+    (noticiasError ? `<p class="alerta">${esc(noticiasError)}</p>` : '') +
+    `<div class="atajos"><button class="exportar" id="noticias-actualizar">${pidiendoNot ? 'Actualizando…' : '↻ Actualizar'}</button><button class="exportar" id="noticias-temas">✎ Mis temas</button></div>`;
+}
+async function resumirNoticiasApp() {
+  resumenNot = 'pidiendo'; pintarNoticias();
+  try {
+    const l = noticiasDatos.noticias.slice(0, 60).map(({ titulo, fuente, fecha, tema }) => ({ titulo, fuente, fecha, tema }));
+    resumenNot = PRUEBA ? await new Promise(ok => setTimeout(() => ok('• FOICA paraliza los frigoríficos el 24 y 26 de diciembre (inventado).\n• El ganado gordo sigue firme: novillo 5,68 en la ACG.\n• Consumo récord de carne en 2026.\n• Más faena de ganado de corral.'), 900)) : (await pedirAsistente({ resumen: true, noticias: l }, 'noticias')).resumen;
+  } catch (e) { resumenNot = null; noticiasError = e.message; }
+  pintarNoticias();
+}
+// Mis temas: quitar los que no interesan y agregar otros (un frigorífico, una zona, una raza…)
+function formTemasNoticias() {
+  const actuales = temasPropios() || TEMAS_FABRICA.map(n => ({ nombre: n, fabrica: true }));
+  dialogo('Mis temas de noticias', '<p class="sub">Destildá los que no te interesan. Para agregar uno, escribí qué buscar (ej.: Frigorífico Tacuarembó, Hereford, remates Durazno).</p>' +
+    actuales.map((t, i) => `<label class="tema-not"><input type="checkbox" name="t${i}" checked> ${esc(t.nombre)}</label>`).join('') +
+    campo('nuevo', 'Agregar un tema', 'maxlength="40" placeholder="Ej.: Frigorífico Tacuarembó"'),
+    [['Guardar', f => {
+      const quedan = actuales.filter((t, i) => f['t' + i]), nuevo = String(f.nuevo || '').trim();
+      if (nuevo) quedan.push({ nombre: nuevo, buscar: `"${nuevo.replace(/"/g, '')}" Uruguay` });
+      if (!quedan.length) throw new Error('Dejá al menos un tema.');
+      noticiasDatos = null; resumenNot = null; noticiasTema = '';
+      // los de fábrica viajan solo con el nombre: el bot sabe qué buscar para cada uno
+      return ponerAjuste('noticias_temas', quedan.length === TEMAS_FABRICA.length && quedan.every(t => t.fabrica) ? null : quedan.map(t => t.fabrica ? { nombre: t.nombre, fabrica: true } : t));
+    }, 'si'], ['De fábrica', () => { noticiasDatos = null; resumenNot = null; noticiasTema = ''; return ponerAjuste('noticias_temas', null); }]]);
+}
+main.addEventListener('click', e => {
+  if (e.target.closest('#noticias-actualizar')) { resumenNot = null; traerNoticiasApp(true); return pintarNoticias(); }
+  if (e.target.closest('#noticias-resumen')) return resumirNoticiasApp();
+  if (e.target.closest('#noticias-temas')) return formTemasNoticias();
+});
+main.addEventListener('change', e => { if (e.target.name === 'tema-not') { noticiasTema = e.target.value; pintarNoticias(); } });
 // ---------- Clima: la lluvia de cada campo. Campos y registros van en ajustes (clima_campos, clima_lluvias), en la nube y privados. ----------
 // Lo automático sale de Open-Meteo (gratis, sin clave) por la ubicación del campo: se compara con el medidor y se puede usar en los días sin dato.
 let periodoClima = 'semana', mesClima = hoy().slice(0, 7);
@@ -1711,6 +1791,7 @@ async function pintar() {
   if (tab === 'asistente') traerMails();
   const campoVisto = tab === 'clima_campo' && camposClima().find(x => x.id === campoSel);
   if (campoVisto) traerAuto(campoVisto);
+  if (tab === 'noticias') traerNoticiasApp();
   document.body.dataset.pantalla = tab;
   $('#titulo').textContent = tab === 'categoria' ? catSel.split('|')[0] : campoVisto ? campoVisto.nombre : PANTALLAS[tab];
   $('#volver').hidden = tab === 'inicio';
@@ -1718,7 +1799,7 @@ async function pintar() {
   // Dentro del Asistente (Mi día, o una charla abierta como la de los mails) el botón vuelve al Asistente, no afuera del todo.
   $('#irinicio').textContent = quedaEnAsistente() ? '‹ Asistente' : '⌂ Inicio';
   $('#volver').textContent = '‹ ' + (ATRAS(tab) === 'inicio' ? 'Inicio' : PANTALLAS[ATRAS(tab)]);
-  $('#mas').hidden = tab === 'inicio' || tab === 'salud' || tab === 'salud_estudio' || tab === 'salud_iphone' || tab === 'economia' || tab === 'ingresar' || tab === 'avisos' || tab === 'ejercicios' || tab === 'dolar' || tab === 'asistente' || ['graficos', 'categorias', 'categoria', 'buscar'].includes(tab) || (['alimentacion', 'tabla_kcal'].includes(tab) && !D.comidas);
+  $('#mas').hidden = tab === 'inicio' || tab === 'salud' || tab === 'salud_estudio' || tab === 'salud_iphone' || tab === 'economia' || tab === 'ingresar' || tab === 'avisos' || tab === 'ejercicios' || tab === 'dolar' || tab === 'asistente' || tab === 'noticias' || ['graficos', 'categorias', 'categoria', 'buscar'].includes(tab) || (['alimentacion', 'tabla_kcal'].includes(tab) && !D.comidas);
   $('#salir').hidden = PRUEBA;
 }
 
