@@ -1117,7 +1117,7 @@ let noticiasDatos = null, noticiasError = '', noticiasTema = '', resumenNot = nu
 const temasPropios = () => leerAjuste('noticias_temas', null);
 const NOTICIAS_PRUEBA = () => {
   const h = n => new Date(Date.now() - n * 3600e3).toISOString();
-  return { acg: { semana: 'N°51 (del 15/12/2026 - 21/12/2026)', precios: [['Novillo', 5.68], ['Vaca', 5.18], ['Vaquillona', 5.6]] }, temas: TEMAS_FABRICA, noticias: [
+  return { acg: { semana: 'N°51 (del 15/12/2026 - 21/12/2026)', precios: [['Novillo', 5.68], ['Vaca', 5.18], ['Vaquillona', 5.6]] }, temas: temasPropios()?.map(t => t.nombre) || TEMAS_FABRICA, noticias: [
     [2, 'Frigoríficos', 'FOICA anunció paros el 24 y 26 de diciembre en los frigoríficos (inventada)', 'uy press'], [5, 'MGAP y sanidad', 'Capacitación gratuita para productores en el control de la garrapata (inventada)', 'Todo El Campo'],
     [9, 'Frigoríficos', 'Pararán 24 horas el frigorífico de San José por el conflicto nacional (inventada)', 'San José Ahora'], [14, 'INAC y exportación', 'Consumo récord: 104 kilos de carne por habitante en 2026 (inventada)', 'Cadena del Mar'],
     [26, 'Hacienda y precios', 'Ganado gordo: mercado firme y leve mejora de precios (inventada)', 'Todo El Campo'], [30, 'Gremiales y comunicados', 'La Federación Rural pide reglas claras en el conflicto de la carne (inventada)', 'El Observador'],
@@ -1139,7 +1139,10 @@ function vistaNoticias() {
   const d = noticiasDatos;
   const acg = d?.acg ? `<a class="acg" href="https://acg.com.uy/ganado-gordo/" target="_blank" rel="noopener noreferrer"><small>Ganado gordo · ACG · semana ${esc(d.acg.semana)}</small>` +
     `<span class="acg-precios">${d.acg.precios.map(([c, v]) => `<span>${esc(c)}<b>${String(v.toFixed(2)).replace('.', ',')}</b></span>`).join('')}</span><small>US$ por kilo en cuarta balanza · tocá para ver todas las categorías</small></a>` : '';
-  if (!d) return noticiasError ? `<p class="alerta">${esc(noticiasError)}</p><div class="atajos"><button class="exportar" id="noticias-actualizar">↻ Probar de nuevo</button></div>` : '<p class="vacio">Buscando las noticias de ganadería y frigoríficos…</p>';
+  const buscador = `<form class="forma-gasto buscar-not" id="buscar-not" style="--t:var(--acento)"><span>✦</span><b>Buscar con IA</b><small>Una palabra, un tema o una pregunta: «precio del ternero», «Las Moras», «¿hay aftosa?»</small>` +
+    `<div class="fila-buscar"><input name="q" type="search" maxlength="120" required placeholder="¿Qué querés buscar?" value="${esc(busquedaNot?.pregunta || '')}" autocomplete="off" aria-label="Qué buscar"><button>${busquedaNot?.estado === 'buscando' ? '…' : 'Buscar'}</button></div></form>`;
+  if (busquedaNot) return acg + buscador + vistaBusquedaNot();
+  if (!d) return noticiasError ?`<p class="alerta">${esc(noticiasError)}</p><div class="atajos"><button class="exportar" id="noticias-actualizar">↻ Probar de nuevo</button></div>` : '<p class="vacio">Buscando las noticias de ganadería y frigoríficos…</p>';
   const temas = d.temas || [], l = d.noticias.filter(n => !noticiasTema || n.tema === noticiasTema);
   const chips = `<div class="chips-not">${[['', 'Todas', d.noticias.length], ...temas.map(t => [t, t, d.noticias.filter(n => n.tema === t).length])].map(([v, t, n]) =>
     `<label><input type="radio" name="tema-not" value="${esc(v)}"${noticiasTema === v ? ' checked' : ''}><span>${esc(t)} <small>${n}</small></span></label>`).join('')}</div>`;
@@ -1154,9 +1157,41 @@ function vistaNoticias() {
     const cuando = !f ? '' : f === h || f === ayer ? HORA_UY.format(new Date(n.fecha)) : dia(f).slice(0, 5);
     return cab + `<a class="fila noticia" href="${esc(n.link)}" target="_blank" rel="noopener noreferrer"><span>${esc(n.titulo)}<span class="sub">${esc([n.fuente, cuando, noticiasTema ? '' : n.tema].filter(Boolean).join(' · '))}</span></span></a>`;
   }).join('');
-  return acg + resumen + chips + (lista || '<p class="vacio">No hay noticias de este tema en los últimos 7 días.</p>') +
+  return acg + buscador + resumen + chips + (lista || '<p class="vacio">No hay noticias de este tema en los últimos 7 días.</p>') +
     (noticiasError ? `<p class="alerta">${esc(noticiasError)}</p>` : '') +
     `<div class="atajos"><button class="exportar" id="noticias-actualizar">${pidiendoNot ? 'Actualizando…' : '↻ Actualizar'}</button><button class="exportar" id="noticias-temas">✎ Mis temas</button></div>`;
+}
+// Resultado del buscador con IA: la respuesta, las notas encontradas y el botón para guardarlo como categoría
+let busquedaNot = null;
+const filaNoticia = (n, conTema) => {
+  const f = n.fecha ? DIA_UY(n.fecha) : '', cuando = !f ? '' : f === hoy() || f === sumarDias(hoy(), -1) ? (f === hoy() ? 'hoy ' : 'ayer ') + HORA_UY.format(new Date(n.fecha)) : dia(f);
+  return `<a class="fila noticia" href="${esc(n.link)}" target="_blank" rel="noopener noreferrer"><span>${esc(n.titulo)}<span class="sub">${esc([n.fuente, cuando, conTema ? n.tema : ''].filter(Boolean).join(' · '))}</span></span></a>`;
+};
+function vistaBusquedaNot() {
+  const b = busquedaNot, volver = '<div class="atajos"><button class="exportar" id="cerrar-busqueda">‹ Volver a mis noticias</button>';
+  if (b.estado === 'buscando') return `<p class="sub nota">✦ Buscando «${esc(b.pregunta)}»…</p>`;
+  if (b.error) return `<p class="alerta">${esc(b.error)}</p>` + volver + '</div>';
+  const yaEsta = (temasPropios() || []).some(t => t.nombre === b.tema);
+  return (b.respuesta ? `<div class="resumen-not"><b>✦ ${esc(b.pregunta)}</b>${esc(b.respuesta).split('\n').filter(Boolean).map(x => `<p>${x}</p>`).join('')}</div>` : '') +
+    (b.noticias.length ? `<h2>${b.noticias.length} ${b.noticias.length > 1 ? 'notas' : 'nota'} · últimos ${b.dias} días</h2>` + b.noticias.map(n => filaNoticia(n)).join('') : '') +
+    volver + (b.noticias.length ? `<button class="exportar" id="guardar-busqueda"${yaEsta ? ' disabled' : ''}>${yaEsta ? '★ Ya es categoría' : '★ Guardar como categoría'}</button>` : '') + '</div>';
+}
+async function buscarNoticiasApp(pregunta) {
+  busquedaNot = { pregunta, estado: 'buscando' }; pintarNoticias();
+  try {
+    const r = PRUEBA ? await new Promise(ok => setTimeout(() => ok({ tema: 'Precio del ternero', buscar: 'ternero precio Uruguay', dias: 14, respuesta: '• Los terneros están cada vez más caros mientras el gordo baja un poco (inventado).\n• En los remates de fin de año se vendió casi toda la oferta.',
+      noticias: [[3, '¿Negocio ganadero en dos velocidades? Récord exportador y terneros cada vez más caros (inventada)', 'Blasina y Asociados'], [20, 'Pantalla Uruguay vendió el 90% de la consignación (inventada)', 'Todo El Campo'], [60, 'Con 5.700 cabezas, Lanser cerró el año (inventada)', 'El País Rural']].map(([hs, titulo, fuente]) => ({ titulo, fuente, fecha: new Date(Date.now() - hs * 3600e3).toISOString(), link: 'https://news.google.com/', tema: 'Precio del ternero' })) }), 900))
+      : await pedirAsistente({ buscar: pregunta }, 'noticias');
+    busquedaNot = { ...r, pregunta, estado: 'listo' };
+  } catch (e) { busquedaNot = { pregunta, estado: 'listo', error: e.message || 'No pude buscar ahora.' }; }
+  pintarNoticias();
+}
+async function guardarBusquedaNot() {
+  const b = busquedaNot, actuales = temasPropios() || TEMAS_FABRICA.map(n => ({ nombre: n, fabrica: true }));
+  if (actuales.length >= 10) return alert('Ya tenés 10 temas. Sacá alguno en «Mis temas» para agregar este.');
+  await ponerAjuste('noticias_temas', [...actuales, { nombre: b.tema, buscar: b.buscar }]);
+  busquedaNot = null; noticiasDatos = null; resumenNot = null; noticiasTema = b.tema;
+  await pintar();
 }
 async function resumirNoticiasApp() {
   resumenNot = 'pidiendo'; pintarNoticias();
@@ -1185,7 +1220,10 @@ main.addEventListener('click', e => {
   if (e.target.closest('#noticias-actualizar')) { resumenNot = null; traerNoticiasApp(true); return pintarNoticias(); }
   if (e.target.closest('#noticias-resumen')) return resumirNoticiasApp();
   if (e.target.closest('#noticias-temas')) return formTemasNoticias();
+  if (e.target.closest('#cerrar-busqueda')) { busquedaNot = null; return pintarNoticias(); }
+  if (e.target.closest('#guardar-busqueda')) return guardarBusquedaNot().catch(fallo);
 });
+main.addEventListener('submit', e => { if (e.target.id === 'buscar-not') { e.preventDefault(); const q = e.target.q.value.trim(); if (q && busquedaNot?.estado !== 'buscando') buscarNoticiasApp(q); } });
 main.addEventListener('change', e => { if (e.target.name === 'tema-not') { noticiasTema = e.target.value; pintarNoticias(); } });
 // ---------- Clima: la lluvia de cada campo. Campos y registros van en ajustes (clima_campos, clima_lluvias), en la nube y privados. ----------
 // Lo automático sale de Open-Meteo (gratis, sin clave) por la ubicación del campo: se compara con el medidor y se puede usar en los días sin dato.
