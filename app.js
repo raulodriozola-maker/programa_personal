@@ -1315,17 +1315,17 @@ main.addEventListener('click', e => {
 main.addEventListener('submit', e => { if (e.target.id === 'buscar-not') { e.preventDefault(); const q = e.target.q.value.trim(); if (q && busquedaNot?.estado !== 'buscando') buscarNoticiasApp(q); } });
 main.addEventListener('change', e => { if (e.target.name === 'tema-not') { noticiasTema = e.target.value; pintarNoticias(); } });
 // ---------- Clima: la lluvia de cada campo. Campos y registros van en ajustes (clima_campos, clima_lluvias), en la nube y privados. ----------
-// Lo automático sale de Open-Meteo (gratis, sin clave) por la ubicación del campo: se compara con el medidor y se puede usar en los días sin dato.
+// Van separadas y sin mezclarse: «Medición manual» (lo que carga el usuario) y «Jefatura» (Pluviómetro Departamental, por Durazno Digital). Open-Meteo quedó nada más que para el pronóstico (pedido del usuario).
 let periodoClima = 'semana', mesClima = hoy().slice(0, 7);
 const camposClima = () => leerAjuste('clima_campos', []) || [];
 const lluvias = () => leerAjuste('clima_lluvias', []) || [];
 const mmTxt = v => (Math.round(v * 10) / 10).toLocaleString('es-UY') + ' mm';
-// Campos «solo automático» (sin medidor): no muestran mediciones a mano; cada día vale lo de Durazno Digital si lo publicó y, si no, lo de Open-Meteo. Se cambia en «Editar campo»; San Jorge y Las Minas vienen así (pedido del usuario).
+// Campos «solo automático» (sin medidor): no muestran mediciones a mano; cada día vale lo de Durazno Digital; si no lo publicó, queda sin dato. Se cambia en «Editar campo»; San Jorge y Las Minas vienen así (pedido del usuario).
 const soloAuto = c => !!c && (c.solo_auto ?? /\b(san jorge|las minas|minas)\b/i.test(c.nombre || ''));
-const delCampo = id => soloAuto(camposClima().find(c => c.id === id)) ? [] : lluvias().filter(x => x.campo === id);
+const delCampo = id => soloAuto(camposClima().find(c => c.id === id)) ? [] : lluvias().filter(x => x.campo === id && !['auto', 'diario', 'diario_ant'].includes(x.origen)); // lo de la Jefatura va aparte; lo anotado antes desde Open-Meteo ('auto') queda guardado pero no cuenta
 const mmEntre = (id, desde, hasta) => delCampo(id).filter(x => x.fecha >= desde && x.fecha <= hasta).reduce((s, x) => s + Number(x.mm || 0), 0);
-const ORIGEN = { mano: 'a mano', foto: 'foto del medidor', auto: 'automático (Open-Meteo)', mail: 'por mail', radio: 'lista de la radio', diario: 'Durazno Digital (Jefatura)', diario_ant: 'Durazno Digital (otra localidad)' };
-// Lluvias de Durazno Digital (Pluviómetro Departamental): una vez cada media hora al entrar a Clima. Lo medido por el usuario no se pisa.
+const ORIGEN = { mano: 'medición manual', foto: 'medición manual (foto)', auto: 'automático (Open-Meteo)', mail: 'por mail', radio: 'lista de la radio', diario: 'Jefatura (Durazno Digital)', diario_ant: 'Durazno Digital (otra localidad)' };
+// Lluvias de Durazno Digital (Pluviómetro Departamental): una vez cada media hora al entrar a Clima. Se guarda aparte: lo medido por el usuario no se toca.
 let diarioPedido = 0;
 // Una sola vez: Las Minas no sale en las listas y toma el dato de Carlos Reyles, el pueblo más cercano (pedido del usuario). Después se cambia en «Editar campo».
 // Lo que hubiera de Durazno Digital de antes no era de Carlos Reyles: se guarda aparte y no cuenta.
@@ -1349,10 +1349,8 @@ async function traerLluviaDiario() {
     const { registros = [] } = await pedirAsistente({}, 'lluvia_diario');
     const l = [...lluvias()]; let nuevos = 0;
     for (const n of registros) {
-      // en los campos solo automáticos lo anotado a mano no cuenta: ni frena al diario ni se borra
-      const sa = soloAuto(camposClima().find(c => c.id === n.campo));
-      const delDia = l.filter(x => x.campo === n.campo && x.fecha === n.fecha && (!sa || x.origen === 'diario'));
-      if (delDia.some(x => !x.origen || x.origen === 'mano' || x.origen === 'foto') || delDia.some(x => x.origen === 'diario' && Number(x.mm) === Number(n.mm))) continue;
+      const delDia = l.filter(x => x.campo === n.campo && x.fecha === n.fecha && x.origen === 'diario');
+      if (delDia.some(x => Number(x.mm) === Number(n.mm))) continue;
       for (const x of delDia) l.splice(l.indexOf(x), 1);
       l.push({ id: 'ld' + Date.now().toString(36) + nuevos, campo: n.campo, fecha: n.fecha, mm: Number(n.mm), origen: 'diario', nota: String(n.nota || '').slice(0, 80) }); nuevos++;
     }
@@ -1367,31 +1365,22 @@ function puntosClima() {
   const dias = periodoClima === 'semana' ? Array.from({ length: 7 }, (_, i) => sumarDias(hoy(), i - 6)) : Array.from({ length: Number(finDeMes(mesClima).slice(8)) }, (_, i) => mesClima + '-' + String(i + 1).padStart(2, '0'));
   return dias.map(f => ({ f, desde: f, hasta: f, etiqueta: String(Number(f.slice(8))) }));
 }
-// Lluvia automática de Open-Meteo: archivo histórico (hasta hace una semana) + lo de los últimos días. Se vuelve a pedir (al entrar a Clima o al volver al programa) si cambió el día o pasó una hora; mientras tanto queda a la vista lo anterior.
-const AUTO = {}, AUTO_VISTO = {}, AUTO_PIDE = {};
-const diarioDe = id => soloAuto(camposClima().find(c => c.id === id)) ? Object.fromEntries(lluvias().filter(x => x.campo === id && x.origen === 'diario').map(x => [x.fecha, Number(x.mm) || 0])) : {};
-const autoDe = id => ({ ...AUTO[id], ...diarioDe(id) });
-const autoEntre = (id, desde, hasta) => typeof AUTO[id] === 'object' ? Object.entries(autoDe(id)).filter(([f]) => f >= desde && f <= hasta).reduce((s, [, v]) => s + v, 0) : null;
-async function traerAuto(c) {
+// Lluvia de la Jefatura en cada campo: lo que publicó Durazno Digital. Sin ningún dato en el período devuelve null (no es lo mismo que 0 mm).
+const diarioDe = id => Object.fromEntries(lluvias().filter(x => x.campo === id && x.origen === 'diario').map(x => [x.fecha, Number(x.mm) || 0]));
+const autoEntre = (id, desde, hasta) => { const l = Object.entries(diarioDe(id)).filter(([f]) => f >= desde && f <= hasta); return l.length ? l.reduce((t, [, v]) => t + v, 0) : null; };
+// Pronóstico de Yr y Open-Meteo. Se vuelve a pedir (al entrar a Clima o al volver al programa) si cambió el día o pasó una hora; mientras tanto queda a la vista lo anterior.
+const PRON_VISTO = {}, PRON_PIDE = {};
+async function traerPronostico(c) {
   if (!conUbicacion(c)) return;
-  const q = `latitude=${c.lat}&longitude=${c.lon}&daily=precipitation_sum&timezone=America%2FMontevideo`, visto = AUTO_VISTO[c.id];
-  if (AUTO_PIDE[c.id] === q || (typeof AUTO[c.id] === 'object' && visto?.dia === hoy() && Date.now() - visto.t < 3_600_000)) return;
-  AUTO_PIDE[c.id] = q;
-  if (typeof AUTO[c.id] !== 'object') AUTO[c.id] = 'cargando';
+  const q = `latitude=${c.lat}&longitude=${c.lon}&daily=precipitation_sum,precipitation_probability_max,temperature_2m_max,temperature_2m_min,weather_code&timezone=America%2FMontevideo`, visto = PRON_VISTO[c.id];
+  if (PRON_PIDE[c.id] === q || (PRON[c.id] && visto?.dia === hoy() && Date.now() - visto.t < 3_600_000)) return;
+  PRON_PIDE[c.id] = q;
   const pedir = u => fetch(u).then(r => r.ok ? r.json() : null).catch(() => null);
-  // el pronóstico va con los dos, Yr y Open-Meteo, uno debajo del otro (pedido del usuario); el de Open-Meteo viene en el pedido de los últimos días
-  const qp = q.replace('daily=precipitation_sum', 'daily=precipitation_sum,precipitation_probability_max,temperature_2m_max,temperature_2m_min,weather_code');
-  const [yr, viejo, nuevo] = await Promise.all([pedir(`https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=${Number(c.lat).toFixed(4)}&lon=${Number(c.lon).toFixed(4)}`), pedir(`https://archive-api.open-meteo.com/v1/archive?${q}&start_date=${sumarDias(hoy(), -380)}&end_date=${sumarDias(hoy(), -7)}`), pedir(`https://api.open-meteo.com/v1/forecast?${qp}&past_days=14&forecast_days=8`)]);
-  if (AUTO_PIDE[c.id] !== q) return; // mientras tanto se cambió la ubicación: vale el otro pedido
-  delete AUTO_PIDE[c.id];
-  const antes = typeof AUTO[c.id] === 'object' ? AUTO[c.id] : null;
-  if (!viejo && !nuevo) { if (!antes) AUTO[c.id] = 'error'; }
-  else {
-    const m = { ...antes };
-    for (const d of [viejo, nuevo]) (d?.daily?.time || []).forEach((f, i) => { const v = d.daily.precipitation_sum[i]; if (v != null && f < hoy()) m[f] = v; });
-    AUTO[c.id] = m;
-    if (nuevo) AUTO_VISTO[c.id] = { dia: hoy(), t: Date.now() - (yr ? 0 : 3_300_000) }; // sin Yr se reintenta a los 5 minutos
-  }
+  // van los dos, Yr y Open-Meteo, uno debajo del otro (pedido del usuario)
+  const [yr, nuevo] = await Promise.all([pedir(`https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=${Number(c.lat).toFixed(4)}&lon=${Number(c.lon).toFixed(4)}`), pedir(`https://api.open-meteo.com/v1/forecast?${q}&forecast_days=8`)]);
+  if (PRON_PIDE[c.id] !== q) return; // mientras tanto se cambió la ubicación: vale el otro pedido
+  delete PRON_PIDE[c.id];
+  if (nuevo) PRON_VISTO[c.id] = { dia: hoy(), t: Date.now() - (yr ? 0 : 3_300_000) }; // sin Yr se reintenta a los 5 minutos
   const dd = nuevo?.daily;
   let py = null; try { py = yr && pronosticoYr(yr); } catch { /* respuesta rara: queda el otro */ }
   const om = dd ? dd.time.map((f, i) => ({ f, mm: dd.precipitation_sum[i] ?? 0, prob: dd.precipitation_probability_max?.[i], max: dd.temperature_2m_max?.[i], min: dd.temperature_2m_min?.[i], cod: dd.weather_code?.[i] })).filter(p => p.f >= hoy()).slice(0, 7) : null;
@@ -1470,58 +1459,55 @@ const pintarClima = () => { if (tab.startsWith('clima')) { const y = window.scro
 function vistaClima() {
   if (!D.ajustes) return faltaBase;
   const cs = camposClima(), conMedidor = cs.some(c => !soloAuto(c)), h = hoy(), semana = sumarDias(h, -6), mesIni = h.slice(0, 7) + '-01';
-  const delMes = cs.map(c => [c, soloAuto(c) ? autoEntre(c.id, mesIni, h) || 0 : mmEntre(c.id, mesIni, h)]), mayor = Math.max(1, ...delMes.map(x => x[1]));
+  const delMes = cs.map(c => [c, soloAuto(c) ? autoEntre(c.id, mesIni, h) : mmEntre(c.id, mesIni, h)]), mayor = Math.max(1, ...delMes.map(x => x[1] || 0));
   const cargar = conMedidor ? `<label class="forma-gasto" style="--t:var(--c-ing)"><span>📷</span><b>Foto del medidor</b><small>Sacale una foto al pluviómetro y el asistente lee los milímetros</small><input id="foto-lluvia" type="file" accept="image/*" capture="environment" hidden></label>` +
     `<button class="forma-gasto" id="lluvia-mano" style="--t:var(--c-debo)"><span>✍️</span><b>Cargarla a mano</b><small>Campo, día y milímetros</small></button>` : '';
-  // recuadros: hoy, lo medido y lo automático del período elegido arriba (Semana = últimos 7 días, Mes = este mes)
+  // recuadros: hoy, la medición manual y la Jefatura del período elegido arriba (Semana = últimos 7 días, Mes = este mes)
   const desdeT = tiraPeriodo === 'mes' ? mesIni : semana;
   const filtro = cs.length ? `<div class="seg filtro-tiras">${[['semana', 'Semana'], ['mes', 'Mes']].map(([v, t]) => `<label><input type="radio" name="tira-periodo" value="${v}"${tiraPeriodo === v ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>` : '';
-  const tiras = cs.map(c => { const au = autoEntre(c.id, desdeT, h); return `<button class="forma-gasto" data-campo="${esc(c.id)}" style="--t:var(--c-clima)"><span>🌧️</span><b>${esc(c.nombre)}</b><i class="tira-mm">${soloAuto(c) ? '' : `<em class="mm-hoy">Medido<strong>${mmTxt(mmEntre(c.id, desdeT, h))}</strong></em>`}<em class="mm-auto">Automático<strong>${au == null ? (conUbicacion(c) ? '…' : '—') : mmTxt(au)}</strong></em></i></button>`; }).join('');
+  const tiras = cs.map(c => { const au = autoEntre(c.id, desdeT, h); return `<button class="forma-gasto" data-campo="${esc(c.id)}" style="--t:var(--c-clima)"><span>🌧️</span><b>${esc(c.nombre)}</b><i class="tira-mm">${soloAuto(c) ? '' : `<em class="mm-hoy">Medición manual<strong>${mmTxt(mmEntre(c.id, desdeT, h))}</strong></em>`}<em class="mm-auto">Jefatura<strong>${au == null ? 'sin dato' : mmTxt(au)}</strong></em></i></button>`; }).join('');
   // dos pestañas: Lluvia (lo medido) y Pronóstico (los próximos 7 días de cada campo)
   const pestañas = cs.length ? `<div class="seg pestañas-clima">${[['lluvia', '🌧️ Lluvia'], ['pronostico', '🌤️ Pronóstico']].map(([v, t]) => `<label><input type="radio" name="vista-clima" value="${v}"${climaVista === v ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>` : '';
   if (cs.length && climaVista === 'pronostico') return pestañas + vistaPronostico(cs);
-  const nuevo = `<button class="forma-gasto" id="campo-nuevo" style="--t:var(--c-me)"><span>➕</span><b>Campo nuevo</b><small>Nombre y ubicación (para traer la lluvia automática de esa zona)</small></button>`;
+  const nuevo = `<button class="forma-gasto" id="campo-nuevo" style="--t:var(--c-me)"><span>➕</span><b>Campo nuevo</b><small>Nombre, ubicación y localidad de las listas</small></button>`;
   // primero los campos, debajo la lluvia del mes, y lo de cargar y agregar en un desplegable (pedido del usuario)
   if (!cs.length) return '<p class="vacio">Todavía no tenés campos. Agregá el primero con «Campo nuevo».</p>' + nuevo;
   const k = 'clima-cargar';
   return pestañas + '<h2>Mis campos</h2>' + filtro + tiras +
-    (cs.length > 1 ? `<h2>Lluvia de ${nombreMes(h.slice(0, 7))} por campo</h2>` + delMes.map(([c, v]) => `<button class="fila cat" data-campo="${esc(c.id)}"><span>${esc(c.nombre)}${soloAuto(c) ? ' <small>(automático)</small>' : ''}<i class="barra"><b style="width:${Math.max(3, Math.round(v / mayor * 100))}%"></b></i></span><span>${mmTxt(v)}</span></button>`).join('') : '') +
+    (cs.length > 1 ? `<h2>Lluvia de ${nombreMes(h.slice(0, 7))} por campo</h2>` + delMes.map(([c, v]) => `<button class="fila cat" data-campo="${esc(c.id)}"><span>${esc(c.nombre)}${soloAuto(c) ? ' <small>(Jefatura)</small>' : ' <small>(medición manual)</small>'}<i class="barra"><b style="width:${Math.max(3, Math.round((v || 0) / mayor * 100))}%"></b></i></span><span>${v == null ? 'sin dato' : mmTxt(v)}</span></button>`).join('') : '') +
     `<details class="hist-dia guardados clima-cargar" data-abre="${k}"${abiertos.has(k) ? ' open' : ''}><summary><b>${cargar ? 'Cargar lluvia y agregar campos' : 'Agregar campos'}</b><small>${cargar ? 'Foto del medidor, a mano o campo nuevo' : 'Campo nuevo'}</small></summary><div class="dentro">${cargar + nuevo}</div></details>`;
 }
-// Barras del período: lo medido (azul) y una raya naranja con lo automático. Tocar una barra muestra el detalle abajo.
+// Barras del período: la medición manual (azul) y una raya naranja con lo de la Jefatura. Tocar una barra muestra el detalle abajo.
 const GL = {};
 function graficoLluvia(c) {
   const ps = puntosClima().map(p => ({ ...p, v: mmEntre(c.id, p.desde, p.hasta), au: autoEntre(c.id, p.desde, p.hasta) }));
   const max = Math.max(1, ...ps.map(p => Math.max(p.v, p.au || 0))) * 1.1, ralo = ps.length > 14, h = hoy();
-  const sa = soloAuto(c); GL.ps = ps; GL.sa = sa; GL.diario = diarioDe(c.id);
+  const sa = soloAuto(c); GL.ps = ps; GL.sa = sa;
   return `<div class="graf-dias graf-lluvia"><div class="gd-barras">` +
-    ps.map((p, i) => `<button type="button" data-gl="${i}" class="${p.desde <= h && p.hasta >= h ? 'hoy' : ''}" aria-label="${esc(p.etiqueta)}: ${sa ? 'automático ' + (p.au == null ? 'sin dato' : mmTxt(p.au)) : mmTxt(p.v)}"><b style="height:${p.v ? Math.max(2, p.v / max * 100) : 0}%"></b>${p.au ? `<i class="gl-auto" style="bottom:${p.au / max * 100}%"></i>` : ''}</button>`).join('') + '</div>' +
+    ps.map((p, i) => `<button type="button" data-gl="${i}" class="${p.desde <= h && p.hasta >= h ? 'hoy' : ''}" aria-label="${esc(p.etiqueta)}: ${sa ? 'Jefatura ' + (p.au == null ? 'sin dato' : mmTxt(p.au)) : mmTxt(p.v)}"><b style="height:${p.v ? Math.max(2, p.v / max * 100) : 0}%"></b>${p.au ? `<i class="gl-auto" style="bottom:${p.au / max * 100}%"></i>` : ''}</button>`).join('') + '</div>' +
     `<div class="gd-dias">${ps.map((p, i) => `<span>${!ralo || i === 0 || (i + 1) % 5 === 0 ? p.etiqueta : ''}</span>`).join('')}</div>` +
-    (typeof AUTO[c.id] === 'object' ? `<p class="gl-leyenda">${sa ? '' : '<span class="gl-m"></span>medido '}<span class="gl-a"></span>automático</p>` : '') +
+    `<p class="gl-leyenda">${sa ? '' : '<span class="gl-m"></span>medición manual '}<span class="gl-a"></span>Jefatura</p>` +
     `<p class="gd-info" id="gl-info">Tocá una barra para ver ese ${periodoClima === 'anio' ? 'mes' : 'día'}.</p></div>`;
 }
 function verLluvia(b) {
   const p = GL.ps?.[b.dataset.gl]; if (!p) return;
   b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('elegida', x === b));
   const nd = periodoClima === 'anio' ? nombreMes(p.f) : p.f === hoy() ? 'hoy ' + dia(p.f).slice(0, 5) : NOMBRE_DIA(p.f) + ' ' + dia(p.f).slice(0, 5);
-  if (GL.sa) { $('#gl-info').innerHTML = `<b>${esc(nd[0].toUpperCase() + nd.slice(1))}: ${p.au != null ? mmTxt(p.au) : 'sin dato'}</b> · ${periodoClima === 'anio' ? 'automático' : p.f in GL.diario ? 'Durazno Digital' : 'Open-Meteo'}`; return; }
-  $('#gl-info').innerHTML = `<b>${esc(nd[0].toUpperCase() + nd.slice(1))}: ${mmTxt(p.v)}</b>` + (p.au != null ? ` · automático ${mmTxt(p.au)}` : '');
+  if (GL.sa) { $('#gl-info').innerHTML = `<b>${esc(nd[0].toUpperCase() + nd.slice(1))}: ${p.au != null ? mmTxt(p.au) : 'sin dato'}</b> · Jefatura`; return; }
+  $('#gl-info').innerHTML = `<b>${esc(nd[0].toUpperCase() + nd.slice(1))}: ${mmTxt(p.v)}</b> medición manual · Jefatura ${p.au != null ? mmTxt(p.au) : 'sin dato'}`;
 }
-const diasSinDato = (c, desde, hasta) => typeof AUTO[c.id] === 'object' ? Object.entries(AUTO[c.id]).filter(([f, v]) => f >= desde && f <= hasta && v >= 0.5 && !soloAuto(c) && !delCampo(c.id).some(x => x.fecha === f)) : [];
 function vistaCampo() {
   const c = camposClima().find(x => x.id === campoSel); if (!c) return '<p class="vacio">No encontré el campo.</p>';
-  const ps = puntosClima(), desde = ps[0].desde, hasta = ps.at(-1).hasta, a = AUTO[c.id];
-  const regs = delCampo(c.id).filter(x => x.fecha >= desde && x.fecha <= hasta).sort((x, y) => y.fecha.localeCompare(x.fecha) || String(y.id).localeCompare(String(x.id)));
-  const total = regs.reduce((s, x) => s + Number(x.mm || 0), 0), conLluvia = new Set(regs.filter(x => Number(x.mm) > 0).map(x => x.fecha)).size, autoTot = autoEntre(c.id, desde, hasta), faltan = diasSinDato(c, desde, hasta).length;
-  const sa = soloAuto(c), diasAuto = typeof a === 'object' ? Object.entries(autoDe(c.id)).filter(([f, v]) => f >= desde && f <= hasta && v >= 0.5).length : null;
+  const ps = puntosClima(), desde = ps[0].desde, hasta = ps.at(-1).hasta;
+  const regs = [...delCampo(c.id), ...lluvias().filter(x => x.campo === c.id && x.origen === 'diario')].filter(x => x.fecha >= desde && x.fecha <= hasta).sort((x, y) => y.fecha.localeCompare(x.fecha) || String(y.id).localeCompare(String(x.id)));
+  const mias = regs.filter(x => x.origen !== 'diario'), total = mias.reduce((s, x) => s + Number(x.mm || 0), 0), conLluvia = new Set(mias.filter(x => Number(x.mm) > 0).map(x => x.fecha)).size, autoTot = autoEntre(c.id, desde, hasta);
+  const sa = soloAuto(c), diasAuto = Object.entries(diarioDe(c.id)).filter(([f, v]) => f >= desde && f <= hasta && v > 0).length;
   const seg = `<div class="seg">${[['semana', 'Semana'], ['mes', 'Mes'], ['anio', 'Año']].map(([v, t]) => `<label><input type="radio" name="periodo-clima" value="${v}"${periodoClima === v ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
-  const nota = !conUbicacion(c) ? '<p class="sub nota">Poné la ubicación del campo (✎ Editar campo) y te muestro también la lluvia automática de la zona para comparar.</p>'
-    : a === 'error' ? '<p class="sub nota alerta">No se pudo traer la lluvia automática. Probá más tarde.</p>' : typeof a !== 'object' ? '<p class="sub nota">Buscando la lluvia automática de la zona…</p>' : '';
+  const nota = autoTot == null ? `<p class="sub nota">No hay datos de la Jefatura (Durazno Digital) para ${esc(c.localidad || c.nombre)} en este período. La localidad se cambia en «Editar campo».</p>` : '';
   return seg + (periodoClima === 'mes' ? `<input type="month" id="mes-clima" value="${mesClima}" max="${hoy().slice(0, 7)}" aria-label="Mes">` : '') +
-    totales(sa ? [['Automático', `<b>${autoTot != null ? mmTxt(autoTot) : '—'}</b>`], ['Días con lluvia', `<b>${diasAuto ?? '—'}</b>`]] : [['Medido', `<b>${mmTxt(total)}</b>`], ['Días con lluvia', `<b>${conLluvia}</b>`], ...(autoTot != null ? [['Automático', `<b>${mmTxt(autoTot)}</b>`]] : [])]) +
+    totales(sa ? [['Jefatura', `<b>${autoTot != null ? mmTxt(autoTot) : '—'}</b>`], ['Días con lluvia', `<b>${autoTot != null ? diasAuto : '—'}</b>`]] : [['Medición manual', `<b>${mmTxt(total)}</b>`], ['Días con lluvia', `<b>${conLluvia}</b>`], ['Jefatura', `<b>${autoTot != null ? mmTxt(autoTot) : 'sin dato'}</b>`]]) +
     graficoLluvia(c) + nota +
-    (faltan ? `<button class="forma-gasto" id="usar-auto" style="--t:var(--c-dolar)"><span>🛰️</span><b>Completar con lo automático</b><small>${faltan} ${faltan > 1 ? 'días' : 'día'} con lluvia en la zona que no ${faltan > 1 ? 'tenés anotados' : 'tenés anotado'}</small></button>` : '') +
-    (sa ? '' : '<h2>Registros</h2>' + (regs.length ? regs.map(x => `<button class="fila" data-lluvia="${esc(x.id)}"><span>${esc(dia(x.fecha))}<span class="sub">${esc([ORIGEN[x.origen] || 'a mano', x.nota].filter(Boolean).join(' · '))}</span></span><span>${esc(mmTxt(Number(x.mm)))}</span></button>`).join('') : '<p class="vacio">No hay lluvia anotada en este período.</p>')) +
+    (sa ? '' : '<h2>Registros</h2>' + (regs.length ? regs.map(x => { const t = x.origen === 'diario' ? 'div' : 'button'; return `<${t} class="fila"${t === 'div' ? '' : ` data-lluvia="${esc(x.id)}"`}><span>${esc(dia(x.fecha))}<span class="sub">${esc([ORIGEN[x.origen] || 'a mano', x.nota].filter(Boolean).join(' · '))}</span></span><span>${esc(mmTxt(Number(x.mm)))}</span></${t}>`; }).join('') : '<p class="vacio">No hay lluvia anotada en este período.</p>')) +
     '<div class="atajos"><button class="exportar" id="editar-campo">✎ Editar campo</button></div>';
 }
 // «-34.77, -55.60» o un enlace de Google Maps con las coordenadas (…/@-34.77,-55.60,15z o ?q=-34.77,-55.60)
@@ -1529,10 +1515,10 @@ const leerUbicacion = t => { const m = String(t || '').match(/(-?\d{1,2}\.\d+)\s
 function formCampo(c) {
   dialogo(c ? 'Editar campo' : 'Campo nuevo', campo('nombre', 'Nombre', 'required maxlength="60" placeholder="Ej.: San Luis"') +
     campo('ubicacion', 'Ubicación (opcional)', 'placeholder="Enlace de Google Maps o -34.77, -55.60"') +
-    '<button type="button" class="exportar" id="ubicacion-aqui">📍 Estoy en el campo: usar mi ubicación</button><p class="sub">Si no estás en el campo: en Google Maps mantené apretado el dedo sobre el campo, tocá «Compartir», copiá el enlace y pegalo arriba (o los dos números, ej.: -34.7712, -55.6034).</p><p class="sub">Con la ubicación traigo sola la lluvia de esa zona (Open-Meteo) y el pronóstico (Yr).</p>' +
+    '<button type="button" class="exportar" id="ubicacion-aqui">📍 Estoy en el campo: usar mi ubicación</button><p class="sub">Si no estás en el campo: en Google Maps mantené apretado el dedo sobre el campo, tocá «Compartir», copiá el enlace y pegalo arriba (o los dos números, ej.: -34.7712, -55.6034).</p><p class="sub">Con la ubicación traigo el pronóstico de esa zona.</p>' +
     campo('localidad', 'Localidad en las listas de lluvia (opcional)', 'maxlength="60" placeholder="Ej.: San Jorge, Ciudad Durazno"') +
-    '<p class="sub">Como aparece en las listas de la radio o de la Jefatura. Vacío = el nombre del campo.</p>' +
-    `<label class="tema-not"><input type="checkbox" name="solo_auto"${soloAuto(c) ? ' checked' : ''}> Solo lluvia automática (no hay medidor)</label>`,
+    '<p class="sub">Como aparece en las listas de la radio o de la Jefatura (Durazno Digital): de ahí sale la lluvia. Vacío = el nombre del campo.</p>' +
+    `<label class="tema-not"><input type="checkbox" name="solo_auto"${soloAuto(c) ? ' checked' : ''}> No hay medidor: usar solo Jefatura</label>`,
     [['Guardar', async f => {
       const u = String(f.ubicacion || '').trim();
       let pos = u ? leerUbicacion(u) : null;
@@ -1545,7 +1531,7 @@ function formCampo(c) {
       }
       if (u && !pos) throw new Error('No entendí la ubicación. Pegá el enlace de Google Maps o los dos números (latitud, longitud).');
       const nuevo = { ...(c || {}), id: c?.id || 'cp' + Date.now().toString(36), nombre: f.nombre.trim(), lat: pos?.lat ?? null, lon: pos?.lon ?? null, localidad: String(f.localidad || '').trim().slice(0, 60) || null, solo_auto: !!f.solo_auto };
-      delete AUTO[nuevo.id]; delete PRON[nuevo.id];
+      delete PRON[nuevo.id];
       return ponerAjuste('clima_campos', [...camposClima().filter(x => x.id !== nuevo.id), nuevo]);
     }, 'si'], ...(c ? [['Borrar', async () => {
       const n = lluvias().filter(x => x.campo === c.id).length;
@@ -1592,12 +1578,6 @@ async function lluviaDesdeFoto(archivo) {
   dlg.close();
   formLluvia(null, tab === 'clima_campo' ? campoSel : null, { mm: r.mm, fecha: r.fecha, origen: 'foto', nota: 'Lo leí de la foto. Elegí el campo y revisá los milímetros antes de guardar.' + (r.nota ? ' ' + r.nota : '') });
 }
-async function usarAuto() {
-  const c = camposClima().find(x => x.id === campoSel), ps = puntosClima(), l = diasSinDato(c, ps[0].desde, ps.at(-1).hasta);
-  if (!l.length || !confirm(`¿Anotar ${l.length} ${l.length > 1 ? 'días' : 'día'} con la lluvia automática? Después podés corregir cualquiera con lo que marque tu medidor.`)) return;
-  await ponerAjuste('clima_lluvias', [...lluvias(), ...l.map(([f, v], i) => ({ id: 'la' + Date.now().toString(36) + i, campo: c.id, fecha: f, mm: Math.round(v * 10) / 10, origen: 'auto' }))]);
-  await pintar();
-}
 main.addEventListener('click', e => {
   const cp = e.target.closest('[data-campo]'); if (cp) { campoSel = cp.dataset.campo; location.hash = 'clima_campo'; return; }
   const gl = e.target.closest('[data-gl]'); if (gl) return verLluvia(gl);
@@ -1606,7 +1586,6 @@ main.addEventListener('click', e => {
   if (e.target.closest('#campo-nuevo')) return formCampo();
   const ub = e.target.closest('[data-ubicar]'); if (ub) return formCampo(camposClima().find(x => x.id === ub.dataset.ubicar));
   if (e.target.closest('#editar-campo')) return formCampo(camposClima().find(x => x.id === campoSel));
-  if (e.target.closest('#usar-auto')) return usarAuto().catch(fallo);
 });
 main.addEventListener('change', e => {
   if (e.target.name === 'vista-clima') { climaVista = e.target.value; pintarClima(); }
@@ -2064,8 +2043,8 @@ async function pintar() {
   if (tab === 'agenda') traerAgenda();
   if (tab === 'asistente') traerMails();
   const campoVisto = tab === 'clima_campo' && camposClima().find(x => x.id === campoSel);
-  if (campoVisto) traerAuto(campoVisto);
-  if (tab === 'clima') camposClima().forEach(traerAuto); // para el pronóstico y la lluvia automática de cada tira
+  if (campoVisto) traerPronostico(campoVisto);
+  if (tab === 'clima') camposClima().forEach(traerPronostico);
   if (tab.startsWith('clima') && D.ajustes) localidadLasMinas().catch(() => {}).then(traerLluviaDiario);
   if (tab === 'noticias') traerNoticiasApp();
   document.body.dataset.pantalla = tab;
@@ -2481,7 +2460,7 @@ setInterval(() => { if (tab === 'inicio' && D.ajustes && document.visibilityStat
 // Con Clima abierto se actualiza solo: Open-Meteo y Yr cada una hora y Durazno Digital cada media (cada función sabe si ya le toca)
 setInterval(() => {
   if (!tab.startsWith('clima') || !D.ajustes || document.visibilityState !== 'visible' || dlg.open || (!PRUEBA && (!ses || vencida()))) return;
-  camposClima().forEach(traerAuto);
+  camposClima().forEach(traerPronostico);
   traerLluviaDiario();
 }, 60_000);
 

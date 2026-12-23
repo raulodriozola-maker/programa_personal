@@ -430,7 +430,7 @@ a.edad-ej b { color: var(--texto); font-size: 17px; }
 .iphone-guia .atajos { margin-top: 6px; }
 .iphone-guia .exportar { margin-top: 8px; }
 
-/* Clima: lluvia de cada campo (barras azules = medido, raya naranja = automático de Open-Meteo) */
+/* Clima: lluvia de cada campo (barras azules = medición manual, raya naranja = Jefatura) */
 body[data-pantalla^="clima"] { --sec: var(--c-clima); }
 body[data-pantalla="clima_campo"] .seg { margin-bottom: 12px; }
 body[data-pantalla="clima_campo"] #mes-clima { margin-bottom: 12px; }
