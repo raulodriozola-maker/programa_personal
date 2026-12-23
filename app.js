@@ -1389,7 +1389,7 @@ async function traerPronostico(c) {
   PRON_PIDE[c.id] = q;
   const pedir = u => fetch(u).then(r => r.ok ? r.json() : null).catch(() => null);
   // van los dos, Yr y Open-Meteo, uno debajo del otro (pedido del usuario)
-  const [yr, nuevo] = await Promise.all([pedir(`https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=${Number(c.lat).toFixed(4)}&lon=${Number(c.lon).toFixed(4)}`), pedir(`https://api.open-meteo.com/v1/forecast?${q}&forecast_days=8`)]);
+  const [yr, nuevo] = await Promise.all([pedir(`https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=${Number(c.lat).toFixed(4)}&lon=${Number(c.lon).toFixed(4)}`), pedir(`https://api.open-meteo.com/v1/forecast?${q}&forecast_days=8&models=icon_seamless`)]);
   if (PRON_PIDE[c.id] !== q) return; // mientras tanto se cambió la ubicación: vale el otro pedido
   delete PRON_PIDE[c.id];
   if (nuevo) PRON_VISTO[c.id] = { dia: hoy(), t: Date.now() - (yr ? 0 : 3_300_000) }; // sin Yr se reintenta a los 5 minutos
@@ -1453,8 +1453,8 @@ function vistaPronostico(cs) {
   const pestañas = cs.length > 1 ? `<label class="elegir-campo">Campo<select name="pron-campo">${cs.map(x => `<option value="${esc(x.id)}"${x.id === c.id ? ' selected' : ''}>${esc(x.nombre)}${conUbicacion(x) ? '' : ' (sin ubicación)'}</option>`).join('')}</select></label>` : `<h2>${esc(c.nombre)}</h2>`;
   if (!conUbicacion(c)) return pestañas + `<button class="forma-gasto" data-ubicar="${esc(c.id)}" style="--t:var(--c-me)"><span>📍</span><b>Poner ubicación</b><small>${esc(c.nombre)} no tiene ubicación. Ponésela y te muestro su pronóstico de 7 días.</small></button>`;
   const bloque = (de, nombre) => `<h2>${nombre}</h2>` + (pronDe(c, de).length ? `<p class="pron-frase">${esc(frasePronostico(pronDe(c, de)))}</p>` : '') + cajaPronostico(c, de);
-  return pestañas + bloque('yr', 'Yr') + bloque('om', 'Open-Meteo') +
-    '<p class="sub nota">Tocá un día de Yr para verlo hora por hora en su página. Debajo de las temperaturas: los milímetros de lluvia esperados en el día (en azul); en Open-Meteo, también la probabilidad de que llueva. Lo de hoy en Yr es desde ahora hasta la medianoche; en Open-Meteo, el día entero. Pronósticos para la ubicación del lugar, de <a href="https://www.yr.no" target="_blank" rel="noopener">Yr</a> (MET Norway, <a href="https://creativecommons.org/licenses/by/4.0/deed.es" target="_blank" rel="noopener">CC BY 4.0</a>, sumado por día) y <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>.</p>' +
+  return pestañas + bloque('yr', 'Yr') + bloque('om', 'Ventusky') +
+    '<p class="sub nota">Tocá un día de Yr para verlo hora por hora en su página, y uno de Ventusky para verlo en su mapa de lluvia. Debajo de las temperaturas: los milímetros de lluvia esperados en el día (en azul); en Ventusky, también la probabilidad de que llueva. Lo de hoy en Yr es desde ahora hasta la medianoche; en Ventusky, el día entero. Los números de Ventusky son los del modelo ICON (servicio meteorológico alemán), el que usa Ventusky para Uruguay, traídos por Open-Meteo: pueden diferir un poco de su página. Pronósticos para la ubicación del lugar, de <a href="https://www.yr.no" target="_blank" rel="noopener">Yr</a> (MET Norway, <a href="https://creativecommons.org/licenses/by/4.0/deed.es" target="_blank" rel="noopener">CC BY 4.0</a>, sumado por día) y <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>.</p>' +
     '<div class="atajos"><a class="exportar" href="https://www.inumet.gub.uy/" target="_blank" rel="noopener">Ver el pronóstico de Inumet</a></div>';
 }
 function cajaPronostico(c, de) {
@@ -1462,9 +1462,9 @@ function cajaPronostico(c, de) {
   if (!p.length) return PRON[c.id] ? '<p class="sub nota alerta">No contestó. Se vuelve a probar solo.</p>' : '<p class="sub nota">Buscando el pronóstico…</p>';
   return `<div class="pron">` + p.map(x => {
     const [ic, txt] = cieloDe(x.cod);
-    // en Yr, tocar un día abre su página en ese día, hora por hora (i = días desde hoy). Open-Meteo no tiene una página así
-    const i = Math.round((Date.parse(x.f) - Date.parse(hoy())) / 864e5), t = de === 'yr' ? 'a' : 'div';
-    const enlace = t === 'a' ? ` href="https://www.yr.no/en/forecast/hourly-table/${Number(c.lat).toFixed(4)},${Number(c.lon).toFixed(4)}?i=${i}" target="_blank" rel="noopener noreferrer"` : '';
+    // tocar un día abre su página en ese día: Yr hora por hora (i = días desde hoy); Ventusky, su mapa de lluvia al mediodía de Uruguay (15:00 UTC)
+    const i = Math.round((Date.parse(x.f) - Date.parse(hoy())) / 864e5), t = 'a';
+    const enlace = ` href="${de === 'yr' ? `https://www.yr.no/en/forecast/hourly-table/${Number(c.lat).toFixed(4)},${Number(c.lon).toFixed(4)}?i=${i}` : `https://www.ventusky.com/?p=${Number(c.lat).toFixed(3)};${Number(c.lon).toFixed(3)};9&amp;l=rain-3h&amp;t=${x.f.replace(/-/g, '')}/1500`}" target="_blank" rel="noopener noreferrer"`;
     return `<${t} class="pron-dia${x.mm >= 1 ? ' llueve' : ''}"${enlace} title="${esc(txt)}"><small>${esc(diaCorto(x.f))}</small><span class="pron-ic" aria-label="${esc(txt)}">${ic}</span>` +
       `<b>${x.max != null ? Math.round(x.max) + '°' : ''}</b><small>${x.min != null ? Math.round(x.min) + '°' : ''}</small>` +
       `<span class="pron-mm">${x.mm >= 0.5 ? Math.round(x.mm) || '&lt;1' : '—'}</span>${x.prob != null && x.mm >= 0.5 ? `<small>${x.prob}%</small>` : ''}</${t}>`;
