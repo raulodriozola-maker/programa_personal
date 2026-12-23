@@ -1454,7 +1454,7 @@ function vistaPronostico(cs) {
   if (!conUbicacion(c)) return pestañas + `<button class="forma-gasto" data-ubicar="${esc(c.id)}" style="--t:var(--c-me)"><span>📍</span><b>Poner ubicación</b><small>${esc(c.nombre)} no tiene ubicación. Ponésela y te muestro su pronóstico de 7 días.</small></button>`;
   const bloque = (de, nombre) => `<h2>${nombre}</h2>` + (pronDe(c, de).length ? `<p class="pron-frase">${esc(frasePronostico(pronDe(c, de)))}</p>` : '') + cajaPronostico(c, de);
   return pestañas + bloque('yr', 'Yr') + bloque('om', 'Open-Meteo') +
-    '<p class="sub nota">Debajo de las temperaturas: los milímetros de lluvia esperados en el día (en azul); en Open-Meteo, también la probabilidad de que llueva. Lo de hoy en Yr es desde ahora hasta la medianoche; en Open-Meteo, el día entero. Pronósticos para la ubicación del lugar, de <a href="https://www.yr.no" target="_blank" rel="noopener">Yr</a> (MET Norway, <a href="https://creativecommons.org/licenses/by/4.0/deed.es" target="_blank" rel="noopener">CC BY 4.0</a>, sumado por día) y <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>.</p>' +
+    '<p class="sub nota">Tocá un día de Yr para verlo hora por hora en su página. Debajo de las temperaturas: los milímetros de lluvia esperados en el día (en azul); en Open-Meteo, también la probabilidad de que llueva. Lo de hoy en Yr es desde ahora hasta la medianoche; en Open-Meteo, el día entero. Pronósticos para la ubicación del lugar, de <a href="https://www.yr.no" target="_blank" rel="noopener">Yr</a> (MET Norway, <a href="https://creativecommons.org/licenses/by/4.0/deed.es" target="_blank" rel="noopener">CC BY 4.0</a>, sumado por día) y <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>.</p>' +
     '<div class="atajos"><a class="exportar" href="https://www.inumet.gub.uy/" target="_blank" rel="noopener">Ver el pronóstico de Inumet</a></div>';
 }
 function cajaPronostico(c, de) {
@@ -1462,9 +1462,12 @@ function cajaPronostico(c, de) {
   if (!p.length) return PRON[c.id] ? '<p class="sub nota alerta">No contestó. Se vuelve a probar solo.</p>' : '<p class="sub nota">Buscando el pronóstico…</p>';
   return `<div class="pron">` + p.map(x => {
     const [ic, txt] = cieloDe(x.cod);
-    return `<div class="pron-dia${x.mm >= 1 ? ' llueve' : ''}" title="${esc(txt)}"><small>${esc(diaCorto(x.f))}</small><span class="pron-ic" aria-label="${esc(txt)}">${ic}</span>` +
+    // en Yr, tocar un día abre su página en ese día, hora por hora (i = días desde hoy). Open-Meteo no tiene una página así
+    const i = Math.round((Date.parse(x.f) - Date.parse(hoy())) / 864e5), t = de === 'yr' ? 'a' : 'div';
+    const enlace = t === 'a' ? ` href="https://www.yr.no/en/forecast/hourly-table/${Number(c.lat).toFixed(4)},${Number(c.lon).toFixed(4)}?i=${i}" target="_blank" rel="noopener noreferrer"` : '';
+    return `<${t} class="pron-dia${x.mm >= 1 ? ' llueve' : ''}"${enlace} title="${esc(txt)}"><small>${esc(diaCorto(x.f))}</small><span class="pron-ic" aria-label="${esc(txt)}">${ic}</span>` +
       `<b>${x.max != null ? Math.round(x.max) + '°' : ''}</b><small>${x.min != null ? Math.round(x.min) + '°' : ''}</small>` +
-      `<span class="pron-mm">${x.mm >= 0.5 ? Math.round(x.mm) || '&lt;1' : '—'}</span>${x.prob != null && x.mm >= 0.5 ? `<small>${x.prob}%</small>` : ''}</div>`;
+      `<span class="pron-mm">${x.mm >= 0.5 ? Math.round(x.mm) || '&lt;1' : '—'}</span>${x.prob != null && x.mm >= 0.5 ? `<small>${x.prob}%</small>` : ''}</${t}>`;
   }).join('') + '</div>';
 }
 const pintarClima = () => { if (tab.startsWith('clima')) { const y = window.scrollY; main.innerHTML = (PRUEBA ? '<div class="prueba">MODO DE PRUEBA: datos inventados, no se guardan.</div>' : '') + VISTAS[tab](); window.scrollTo(0, y); } };

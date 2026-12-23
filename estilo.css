@@ -476,6 +476,8 @@ body[data-pantalla="noticias"] main > .fila.noticia { margin-bottom: 10px; borde
 /* Pronóstico de 7 días del campo */
 .pron { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-bottom: 14px; padding: 10px 6px; background: var(--caja); border: 1px solid var(--linea); border-radius: 16px; box-shadow: var(--sombra); }
 .pron-dia { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 0; border-radius: 10px; text-align: center; }
+a.pron-dia { color: inherit; text-decoration: none; }
+a.pron-dia:active { background: color-mix(in srgb, var(--c-clima) 24%, var(--caja)); }
 .pron-dia.llueve { background: color-mix(in srgb, var(--c-clima) 12%, var(--caja)); }
 .pron-dia small { font-size: 11px; color: var(--suave); text-transform: capitalize; }
 .pron-dia b { font-size: 14px; font-variant-numeric: tabular-nums; }
