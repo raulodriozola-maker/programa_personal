@@ -1327,6 +1327,18 @@ const mmEntre = (id, desde, hasta) => delCampo(id).filter(x => x.fecha >= desde 
 const ORIGEN = { mano: 'medición manual', foto: 'medición manual (foto)', auto: 'automático (Open-Meteo)', mail: 'por mail', radio: 'lista de la radio', diario: 'Jefatura (Durazno Digital)', diario_ant: 'Durazno Digital (otra localidad)' };
 // Lluvias de Durazno Digital (Pluviómetro Departamental): una vez cada media hora al entrar a Clima. Se guarda aparte: lo medido por el usuario no se toca.
 let diarioPedido = 0;
+// Partes de la Jefatura leídos a mano: el del 22/12/2026 el diario lo publicó como imagen y el servidor solo lee texto. Fecha = día del parte (24 horas hasta las 7:00).
+// Solo completan el día que no tenga dato de la Jefatura.
+const PARTES_JEFATURA = {
+  '2026-12-22': { 'Ciudad Durazno y Santa Bernardina': 13, 'Carlos Reyles': 8, 'Carmen': 9, 'San Jorge': 8, 'Blanquillo': 5, 'La Paloma': 6, 'Cerro Chato': 3, 'Colonia Rossel y Rius': 4.05, 'Centenario': 5, 'Feliciano': 17, 'Sarandí del Yí': 3, 'Baygorria': 15 },
+  '2026-11-04': { 'Ciudad Durazno y Santa Bernardina': 12, 'Carlos Reyles': 23, 'Carmen': 10, 'San Jorge': 19, 'Blanquillo': 14, 'La Paloma': 18, 'Cerro Chato': 9.5, 'Colonia Rossel y Rius': 12, 'Centenario': 30, 'Feliciano': 13, 'Sarandí del Yí': 8, 'Baygorria': 10 },
+  '2026-08-07': { 'Ciudad Durazno y Santa Bernardina': 24, 'Carlos Reyles': 19, 'Carmen': 13.5, 'San Jorge': 28, 'Blanquillo': 15, 'La Paloma': 0, 'Cerro Chato': 14.5, 'Colonia Rossel y Rius': 15, 'Centenario': 22, 'Sarandí del Yí': 16, 'Baygorria': 18 },
+};
+function partesDe(c) {
+  const limpio = t => llano(t).replace(/[^a-z0-9]+/g, ' ').trim();
+  const lug = limpio(c.localidad || c.nombre), esDe = n => { const k = limpio(n); return !!lug && (` ${lug} `.includes(` ${k} `) || (k.startsWith('ciudad durazno') && /^(ciudad (de )?)?durazno( y (sta|santa) bernardina)?$|^santa bernardina$/.test(lug))); };
+  return Object.entries(PARTES_JEFATURA).flatMap(([fecha, l]) => Object.entries(l).filter(([n]) => esDe(n)).map(([n, mm]) => ({ campo: c.id, fecha, mm, nota: n })));
+}
 // Una sola vez: Las Minas no sale en las listas y toma el dato de Carlos Reyles, el pueblo más cercano (pedido del usuario). Después se cambia en «Editar campo».
 // Lo que hubiera de Durazno Digital de antes no era de Carlos Reyles: se guarda aparte y no cuenta.
 let ubicandoMinas = false;
@@ -1346,8 +1358,10 @@ async function traerLluviaDiario() {
   if (PRUEBA || Date.now() - diarioPedido < 1_800_000 || !camposClima().length) return;
   diarioPedido = Date.now();
   try {
-    const { registros = [] } = await pedirAsistente({}, 'lluvia_diario');
+    const { registros: delServidor = [] } = await pedirAsistente({}, 'lluvia_diario').catch(() => ({}));
     const l = [...lluvias()]; let nuevos = 0;
+    const hay = (a, n) => a.some(x => x.campo === n.campo && x.fecha === n.fecha), guardados = l.filter(x => x.origen === 'diario');
+    const registros = [...delServidor, ...camposClima().flatMap(partesDe).filter(n => !hay(guardados, n) && !hay(delServidor, n))];
     for (const n of registros) {
       const delDia = l.filter(x => x.campo === n.campo && x.fecha === n.fecha && x.origen === 'diario');
       if (delDia.some(x => Number(x.mm) === Number(n.mm))) continue;
