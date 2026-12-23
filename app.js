@@ -1442,7 +1442,7 @@ function frasePronostico(p) {
   const prim = lluvia[0], tot = lluvia.reduce((s, x) => s + x.mm, 0), nd = prim.f === hoy() ? 'hoy' : prim.f === sumarDias(hoy(), 1) ? 'mañana' : 'el ' + NOMBRE_DIA(prim.f);
   return `Lluvia ${nd} (${mmTxt(prim.mm)})${lluvia.length > 1 ? ` · ${mmTxt(tot)} en 7 días` : ''}`;
 }
-let climaVista = 'lluvia', tiraPeriodo = 'semana';
+let climaVista = 'pronostico', tiraPeriodo = 'semana';
 // Pestaña Pronóstico: cada campo con su frase y los 7 días
 // Una pestaña por lugar (Casa, San Jorge…): se ve uno a la vez
 let pronCampo = null;
@@ -2414,7 +2414,7 @@ dlg.addEventListener('change', e => {
   if (!c.hidden) c.querySelector('input').focus();
 });
 // La pantalla va en la dirección, así el gesto o botón de "atrás" también vuelve.
-window.addEventListener('hashchange', () => { if (location.hash === '#ejercicios') musculoVisto = null; if (grabador) grabador.stop(); if (grabadorAca) grabadorAca.stop(); if (window.speechSynthesis) speechSynthesis.cancel(); if (!PRUEBA && !ses) return; verPersona = null; avisoDolar = ''; tab = deLaDireccion(); dlg.close(); window.scrollTo(0, 0); pintar().catch(fallo); });
+window.addEventListener('hashchange', () => { if (location.hash === '#ejercicios') musculoVisto = null; if (grabador) grabador.stop(); if (grabadorAca) grabadorAca.stop(); if (window.speechSynthesis) speechSynthesis.cancel(); if (!PRUEBA && !ses) return; verPersona = null; avisoDolar = ''; const antes = tab; tab = deLaDireccion(); if (tab === 'clima' && !antes.startsWith('clima')) climaVista = 'pronostico'; /* Clima entra directo a Pronóstico; al volver de un campo queda donde estaba */ dlg.close(); window.scrollTo(0, 0); pintar().catch(fallo); });
 $('#volver').onclick = () => { location.hash = ATRAS(tab); };
 $('#mas').onclick = () => NUEVO[tab]();
 const quedaEnAsistente = () => tab === 'agenda' || (tab === 'asistente' && charla.length > 0);
