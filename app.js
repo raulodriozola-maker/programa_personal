@@ -1201,6 +1201,26 @@ const buscarUrgentes = () => { if (Date.now() - noticiasCuando > 1_800_000) trae
 const pintarNoticias = () => { if (tab === 'noticias') { const y = window.scrollY; main.innerHTML = (PRUEBA ? '<div class="prueba">MODO DE PRUEBA: datos inventados, no se guardan.</div>' : '') + vistaNoticias(); window.scrollTo(0, y); } };
 const HORA_UY = new Intl.DateTimeFormat('es-UY', { timeZone: 'America/Montevideo', hour: '2-digit', minute: '2-digit', hour12: false });
 const DIA_UY = f => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Montevideo' }).format(new Date(f));
+// El texto del asistente, una noticia por bloque: el título en negrita en su renglón y abajo el resto.
+// El título es lo que venga entre ** **, o lo de antes de los dos puntos, o la primera oración.
+function notasResumen(texto, respuesta = false) {
+  const marca = /^\s*(?:[•●▪*–-]\s+|\d{1,2}[.)]\s+|#+\s+|\*\*)/;
+  const lineas = String(texto).replace(/\s+(?=[•●▪]\s)/g, '\n').split('\n').map(x => x.trim()).filter(Boolean);
+  const conMarca = lineas.some(x => marca.test(x)), notas = [];
+  for (const x of lineas) {
+    if (!conMarca || marca.test(x)) notas.push({ x, suelta: !conMarca && respuesta });
+    else if (notas.length && !notas.at(-1).suelta) notas.at(-1).x += '\n' + x;
+    else notas.push({ x, suelta: true });
+  }
+  const limpio = t => esc(t.replace(/\*\*/g, '').trim());
+  return notas.map(({ x, suelta }) => {
+    if (suelta) return `<p>${limpio(x)}</p>`;
+    x = x.replace(/^\s*(?:[•●▪*–-]\s+|\d{1,2}[.)]\s+|#+\s+)/, '');
+    const m = x.match(/^\*\*(.+?)\*\*[:.]?\s*([\s\S]*)$/) || x.match(/^([^\n]+)\n([\s\S]+)$/) || x.match(/^([^:.]{4,90}):\s+([\s\S]+)$/) || x.match(/^(.+?[.!?])\s+(?=[A-ZÁÉÍÓÚÑ¿¡])([\s\S]+)$/);
+    const titulo = limpio(m ? m[1] : x).replace(/[:.]$/, ''), resto = m ? limpio(m[2]) : '';
+    return `<div class="nota-res"><b class="titulo-not">${titulo}</b>${resto ? `<p>${resto[0].toUpperCase() + resto.slice(1)}</p>` : ''}</div>`;
+  }).join('');
+}
 function vistaNoticias() {
   const d = noticiasDatos;
   const acg = d?.acg ? `<a class="acg" href="https://acg.com.uy/ganado-gordo/" target="_blank" rel="noopener noreferrer"><small>Ganado gordo · ACG · semana ${esc(d.acg.semana)}</small>` +
@@ -1213,7 +1233,7 @@ function vistaNoticias() {
   const chips = `<div class="chips-not">${[['', 'Todas', d.noticias.length], ...temas.map(t => [t, t, d.noticias.filter(n => n.tema === t).length])].map(([v, t, n]) =>
     `<label><input type="radio" name="tema-not" value="${esc(v)}"${noticiasTema === v ? ' checked' : ''}><span>${esc(t)} <small>${n}</small></span></label>`).join('')}</div>`;
   const resumen = resumenNot === 'pidiendo' ? '<p class="sub nota">✦ Leyendo los títulos para resumirte la semana…</p>'
-    : resumenNot ? `<div class="resumen-not"><b>✦ Lo más importante de la semana</b>${esc(resumenNot).split('\n').filter(Boolean).map(x => `<p>${x}</p>`).join('')}</div>`
+    : resumenNot ? `<div class="resumen-not"><b>✦ Lo más importante de la semana</b>${notasResumen(resumenNot)}</div>`
     : `<button class="forma-gasto" id="noticias-resumen" style="--t:var(--acento)"><span>✦</span><b>Resumen de la semana</b><small>El asistente te cuenta en 5 renglones lo más importante</small></button>`;
   const h = hoy(), ayer = sumarDias(h, -1);
   let grupo = '';
@@ -1221,7 +1241,7 @@ function vistaNoticias() {
     const f = n.fecha ? DIA_UY(n.fecha) : '', g = f === h ? 'Hoy' : f === ayer ? 'Ayer' : 'Antes';
     const cab = g !== grupo ? (grupo = g, `<h2>${g}</h2>`) : '';
     const cuando = !f ? '' : f === h || f === ayer ? HORA_UY.format(new Date(n.fecha)) : dia(f).slice(0, 5);
-    return cab + `<a class="fila noticia" href="${esc(n.link)}" target="_blank" rel="noopener noreferrer"><span>${esc(n.titulo)}<span class="sub">${esc([n.fuente, cuando, noticiasTema ? '' : n.tema].filter(Boolean).join(' · '))}</span></span></a>`;
+    return cab + `<a class="fila noticia" href="${esc(n.link)}" target="_blank" rel="noopener noreferrer"><span><b class="titulo-not">${esc(n.titulo)}</b><span class="sub">${esc([n.fuente, cuando, noticiasTema ? '' : n.tema].filter(Boolean).join(' · '))}</span></span></a>`;
   }).join('');
   return cajaUrgentes() + acg + buscador + resumen + chips + (lista || `<p class="vacio">No hay noticias de este tema ${(d.propios || []).includes(noticiasTema) ? 'en el último mes' : 'en la última semana'}.</p>`) +
     (noticiasTema && (d.propios || []).includes(noticiasTema) && lista ? '<p class="sub nota">Tus temas propios muestran el último mes; los de siempre, la última semana.</p>' : '') +
@@ -1232,14 +1252,14 @@ function vistaNoticias() {
 let busquedaNot = null;
 const filaNoticia = (n, conTema) => {
   const f = n.fecha ? DIA_UY(n.fecha) : '', cuando = !f ? '' : f === hoy() || f === sumarDias(hoy(), -1) ? (f === hoy() ? 'hoy ' : 'ayer ') + HORA_UY.format(new Date(n.fecha)) : dia(f);
-  return `<a class="fila noticia" href="${esc(n.link)}" target="_blank" rel="noopener noreferrer"><span>${esc(n.titulo)}<span class="sub">${esc([n.fuente, cuando, conTema ? n.tema : ''].filter(Boolean).join(' · '))}</span></span></a>`;
+  return `<a class="fila noticia" href="${esc(n.link)}" target="_blank" rel="noopener noreferrer"><span><b class="titulo-not">${esc(n.titulo)}</b><span class="sub">${esc([n.fuente, cuando, conTema ? n.tema : ''].filter(Boolean).join(' · '))}</span></span></a>`;
 };
 function vistaBusquedaNot() {
   const b = busquedaNot, volver = '<div class="atajos"><button class="exportar" id="cerrar-busqueda">‹ Volver a mis noticias</button>';
   if (b.estado === 'buscando') return `<p class="sub nota">✦ Buscando «${esc(b.pregunta)}»…</p>`;
   if (b.error) return `<p class="alerta">${esc(b.error)}</p>` + volver + '</div>';
   const yaEsta = (temasPropios() || []).some(t => t.nombre === b.tema);
-  return (b.respuesta ? `<div class="resumen-not"><b>✦ ${esc(b.pregunta)}</b>${esc(b.respuesta).split('\n').filter(Boolean).map(x => `<p>${x}</p>`).join('')}</div>` : '') +
+  return (b.respuesta ? `<div class="resumen-not"><b>✦ ${esc(b.pregunta)}</b>${notasResumen(b.respuesta, true)}</div>` : '') +
     (b.noticias.length ? `<h2>${b.noticias.length} ${b.noticias.length > 1 ? 'notas' : 'nota'} · últimos ${b.dias} días</h2>` + b.noticias.map(n => filaNoticia(n)).join('') : '') +
     volver + (b.noticias.length ? `<button class="exportar" id="guardar-busqueda"${yaEsta ? ' disabled' : ''}>${yaEsta ? '★ Ya es categoría' : '★ Guardar como categoría'}</button>` : '') + '</div>';
 }

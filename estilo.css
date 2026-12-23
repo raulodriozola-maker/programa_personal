@@ -462,6 +462,12 @@ body[data-pantalla="noticias"] { --sec: var(--c-noticias); }
 .resumen-not { margin-bottom: 12px; padding: 14px 16px; border-radius: 16px; background: var(--caja); border: 1px solid var(--linea); box-shadow: var(--sombra); }
 .resumen-not b { display: block; margin-bottom: 6px; color: var(--acento); }
 .resumen-not p { margin: 6px 0; line-height: 1.4; }
+/* Cada noticia separada de la otra, con el título en negrita a la izquierda */
+.titulo-not { display: block; font-weight: 700; text-align: left; line-height: 1.35; }
+.resumen-not .nota-res { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--linea); text-align: left; }
+.resumen-not .nota-res .titulo-not { margin: 0; color: var(--texto); }
+.resumen-not .nota-res p { margin: 4px 0 0; }
+body[data-pantalla="noticias"] main > .fila.noticia { margin-bottom: 10px; border: 1px solid var(--linea); border-radius: 14px; }
 .tema-not { display: flex; align-items: center; gap: 10px; margin: 8px 0; font-weight: 600; }
 .tema-not input { width: 20px; height: 20px; }.buscar-not .fila-buscar { grid-column: 1 / -1; display: flex; gap: 8px; margin-top: 12px; }
 .buscar-not .fila-buscar input { flex: 1; min-width: 0; margin: 0; }
