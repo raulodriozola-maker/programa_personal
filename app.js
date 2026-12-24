@@ -267,7 +267,7 @@ const VISTAS = {
     const estado = pendiente => `<span class="estado ${pendiente ? 'rojo' : 'verde'}" role="img" aria-label="${pendiente ? 'pendiente' : 'al día'}"></span>`;
     const tarjeta = (a, nombre, icono, color, pendiente) => `<a class="tarjeta" href="#${a}" style="--t:${color};--i:${i++}"><span class="icono">${ICONOS[icono]}</span><span class="nombre">${nombre}</span>${estado(pendiente)}</a>`;
     return `<section class="hero"><p class="fecha">${esc(fechaHoy)}</p><p class="cambio" id="cambio">${cambioTexto()}</p><p class="saludo">${hora < 6 ? 'Buenas noches' : hora < 13 ? 'Buenos días' : hora < 20 ? 'Buenas tardes' : 'Buenas noches'}</p></section><div id="urgentes">${cajaUrgentes()}</div><div class="tarjetas">` +
-      `<a class="tarjeta ancha" href="#asistente" style="--t:var(--acento);--i:${i++}"><span class="icono">${ICONOS.charla}</span><span class="nombre">Asistente</span></a>` +
+      `<a class="tarjeta ancha" href="#asistente" style="--t:var(--acento);--i:${i++}"><span class="icono">${ICONOS.charla}</span><span class="nombre">Asistente</span><span id="cuantos-mails" class="cuantos" hidden></span></a>` +
       `<a class="tarjeta ancha" href="#alimentacion" style="--t:var(--c-kcal);--i:${i++}"><span class="icono">${ICONOS.plato}</span><span class="nombre">Alimentación</span>${D.comidas ? estado(kcalDia(hoy()) > limiteKcal()) : ''}</a>` +
       `<a class="tarjeta ancha" href="#ejercicios" style="--t:var(--c-ej);--i:${i++}"><span class="icono">${ICONOS.pesa}</span><span class="nombre">Ejercicios</span></a>` +
       `<a class="tarjeta ancha" href="#salud" style="--t:var(--c-salud);--i:${i++}"><span class="icono">${ICONOS.corazon}</span><span class="nombre">Salud</span>${D.ajustes ? estado(ultimosConAviso().length > 0 || itemsSalud('citas').some(x => x.fecha >= hoy() && x.fecha <= sumarDias(hoy(), 1))) : ''}</a>` +
@@ -671,9 +671,15 @@ function cajaMails() {
     mailsDatos.map((m, i) => `<label class="mail"><input type="checkbox" data-mail="${i}" aria-label="Marcar como leído"><span><b>${esc(nombreMail(m.de))}</b><em>${esc(m.asunto || '(sin asunto)')}</em>${m.texto ? `<small>${esc(m.texto)}</small>` : ''}</span><i>${esc(cuandoMail(m.recibido))}</i></label>`).join('') +
     '<p class="sub">Tildalo cuando lo leas: se marca como leído en Gmail y sale de acá.</p></div>';
 }
-const pintarMails = () => { const el = $('#mails-nuevos'); if (el && tab === 'asistente') el.innerHTML = cajaMails(); };
-async function traerMails() {
-  if (Date.now() - mailsPedidos < 20000) return pintarMails();
+// El numerito de mails sin leer en el botón Asistente de Inicio. Sin mails (o si no se pudo mirar) no se muestra.
+const pintarCuantos = () => {
+  const el = $('#cuantos-mails'), n = mailsError ? 0 : (mailsDatos || []).length;
+  if (!el) return;
+  el.hidden = !n; el.textContent = n >= 40 ? '40+' : n || ''; el.setAttribute('aria-label', n === 1 ? '1 mail sin leer' : n + ' mails sin leer');
+};
+const pintarMails = () => { pintarCuantos(); const el = $('#mails-nuevos'); if (el && tab === 'asistente') el.innerHTML = cajaMails(); };
+async function traerMails(espera = 20000) {
+  if (Date.now() - mailsPedidos < espera) return pintarMails();
   mailsPedidos = Date.now();
   try {
     mailsDatos = PRUEBA ? MAILS_PRUEBA.map((m, i) => ({ ...m, recibido: hoy() + ' ' + ['09:12', '11:40', '13:05'][i] })) : (await pedirAsistente({}, 'mails')).mails || [];
@@ -2066,7 +2072,7 @@ async function pintar() {
   if (await generarRepetidos()) await cargar();
   main.innerHTML = (PRUEBA ? '<div class="prueba">MODO DE PRUEBA: datos inventados, no se guardan.</div>' : '') + VISTAS[tab]();
   document.body.classList.toggle('inicio', tab === 'inicio'); document.body.classList.remove('entrada');
-  if (tab === 'inicio') { traerCambio(); pintarAvisosMails(); buscarUrgentes(); }
+  if (tab === 'inicio') { traerCambio(); pintarAvisosMails(); buscarUrgentes(); traerMails(120_000); }
   if (tab === 'avisos') buscarUrgentes();
   if (tab === 'dolar') traerHistoria();
   if (tab === 'agenda') traerAgenda();
@@ -2088,7 +2094,7 @@ async function pintar() {
 }
 
 function pantallaClave(error = '') {
-  guardarSes(null); D = {}; charla = []; agendaDatos = null; agendaPedida = 0; dlg.close();
+  guardarSes(null); D = {}; charla = []; agendaDatos = null; agendaPedida = 0; mailsDatos = null; mailsError = ''; mailsPedidos = 0; dlg.close();
   $('#volver').hidden = $('#mas').hidden = $('#salir').hidden = $('#irinicio').hidden = true;
   $('#titulo').textContent = PANTALLAS.inicio; history.replaceState(null, '', location.pathname); tab = 'inicio'; document.body.classList.remove('inicio'); document.body.classList.add('entrada');
   main.innerHTML = `<form class="entrar"><label>Correo<input name="email" type="email" autocomplete="username" required></label>
@@ -2486,7 +2492,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') return marcarUso();
   vencida() ? pantallaClave() : pintar().catch(fallo); // al volver, muestra lo que se cargó por Telegram
 });
-setInterval(() => { if (tab === 'inicio' && D.ajustes && document.visibilityState === 'visible' && !dlg.open && (PRUEBA || (ses && !vencida()))) buscarUrgentes(); }, 60_000);
+setInterval(() => { if (tab === 'inicio' && D.ajustes && document.visibilityState === 'visible' && !dlg.open && (PRUEBA || (ses && !vencida()))) { buscarUrgentes(); traerMails(300_000); } }, 60_000);
 // Con Clima abierto se actualiza solo: Open-Meteo y Yr cada una hora y Durazno Digital cada media (cada función sabe si ya le toca)
 setInterval(() => {
   if (!tab.startsWith('clima') || !D.ajustes || document.visibilityState !== 'visible' || dlg.open || (!PRUEBA && (!ses || vencida()))) return;
