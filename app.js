@@ -675,7 +675,7 @@ function cajaMails() {
 const pintarCuantos = () => {
   const el = $('#cuantos-mails'), n = mailsError ? 0 : (mailsDatos || []).length;
   if (!el) return;
-  el.hidden = !n; el.textContent = n >= 40 ? '40+' : n || ''; el.setAttribute('aria-label', n === 1 ? '1 mail sin leer' : n + ' mails sin leer');
+  el.hidden = !n; el.textContent = !n ? '' : n === 1 ? '1 mail' : (n >= 40 ? '40+' : n) + ' mails'; el.setAttribute('aria-label', n === 1 ? '1 mail sin leer' : n + ' mails sin leer');
 };
 const pintarMails = () => { pintarCuantos(); const el = $('#mails-nuevos'); if (el && tab === 'asistente') el.innerHTML = cajaMails(); };
 async function traerMails(espera = 20000) {
