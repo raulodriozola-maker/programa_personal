@@ -508,3 +508,12 @@ a.pron-dia:active { background: color-mix(in srgb, var(--c-clima) 24%, var(--caj
 .guardados .fila-comida .noticia { flex: 1; min-width: 0; }
 .clima-cargar { margin-bottom: 84px; }
 .clima-cargar .dentro { padding: 12px 12px 2px; }
+
+/* Clima: Hoy · Semana · Mes · Año y «Día por día» */
+.seg4 { gap: 6px; }
+.seg4 span { padding: 12px 2px; font-size: 15px; }
+.dia-por-dia { margin-top: 12px; }
+.dia-por-dia .dentro { padding: 6px 12px 12px; }
+.dia-lluvia { padding: 10px 0 2px; }
+.dia-lluvia > b { font-size: 14px; color: var(--suave); }
+.dia-lluvia small { color: var(--suave); font-weight: 400; }
