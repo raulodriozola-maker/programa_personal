@@ -1316,7 +1316,7 @@ main.addEventListener('submit', e => { if (e.target.id === 'buscar-not') { e.pre
 main.addEventListener('change', e => { if (e.target.name === 'tema-not') { noticiasTema = e.target.value; pintarNoticias(); } });
 // ---------- Clima: la lluvia de cada campo. Campos y registros van en ajustes (clima_campos, clima_lluvias), en la nube y privados. ----------
 // Van separadas y sin mezclarse: «Medición manual» (lo que carga el usuario) y «Jefatura» (Pluviómetro Departamental, por Durazno Digital). Open-Meteo quedó nada más que para el pronóstico (pedido del usuario).
-let periodoClima = 'semana', mesClima = hoy().slice(0, 7);
+let periodoClima = 'hoy', mesClima = hoy().slice(0, 7);
 const camposClima = () => leerAjuste('clima_campos', []) || [];
 const lluvias = () => leerAjuste('clima_lluvias', []) || [];
 const mmTxt = v => (Math.round(v * 10) / 10).toLocaleString('es-UY') + ' mm';
@@ -1444,7 +1444,7 @@ function frasePronostico(p) {
   const prim = lluvia[0], tot = lluvia.reduce((s, x) => s + x.mm, 0), nd = prim.f === hoy() ? 'hoy' : prim.f === sumarDias(hoy(), 1) ? 'mañana' : 'el ' + NOMBRE_DIA(prim.f);
   return `Lluvia ${nd} (${mmTxt(prim.mm)})${lluvia.length > 1 ? ` · ${mmTxt(tot)} en 7 días` : ''}`;
 }
-let climaVista = 'lluvia', tiraPeriodo = 'semana';
+let climaVista = 'lluvia', tiraPeriodo = 'hoy';
 // Pestaña Pronóstico: cada campo con su frase y los 7 días
 // Una pestaña por lugar (Casa, San Jorge…): se ve uno a la vez
 let pronCampo = null;
@@ -2422,7 +2422,8 @@ dlg.addEventListener('change', e => {
   if (!c.hidden) c.querySelector('input').focus();
 });
 // La pantalla va en la dirección, así el gesto o botón de "atrás" también vuelve.
-window.addEventListener('hashchange', () => { if (location.hash === '#ejercicios') musculoVisto = null; if (grabador) grabador.stop(); if (grabadorAca) grabadorAca.stop(); if (window.speechSynthesis) speechSynthesis.cancel(); if (!PRUEBA && !ses) return; verPersona = null; avisoDolar = ''; tab = deLaDireccion(); dlg.close(); window.scrollTo(0, 0); pintar().catch(fallo); });
+// Al entrar a Clima desde otra pantalla arranca siempre en «Hoy» (pedido del usuario); yendo y viniendo de un campo se respeta lo elegido
+window.addEventListener('hashchange', () => { if (location.hash.startsWith('#clima') && !tab.startsWith('clima')) { tiraPeriodo = periodoClima = 'hoy'; climaVista = 'lluvia'; } if (location.hash === '#ejercicios') musculoVisto = null; if (grabador) grabador.stop(); if (grabadorAca) grabadorAca.stop(); if (window.speechSynthesis) speechSynthesis.cancel(); if (!PRUEBA && !ses) return; verPersona = null; avisoDolar = ''; tab = deLaDireccion(); dlg.close(); window.scrollTo(0, 0); pintar().catch(fallo); });
 $('#volver').onclick = () => { location.hash = ATRAS(tab); };
 $('#mas').onclick = () => NUEVO[tab]();
 const quedaEnAsistente = () => tab === 'agenda' || (tab === 'asistente' && charla.length > 0);
