@@ -68,6 +68,7 @@ function datosDePrueba() {
         { id: 'e4', nombre: 'Ecocardiograma', fecha: '2025-12-24', lugar: 'Cardiología (inventado)', valores: [['Fracción de eyección (FEVI)', 60, '%', 52, 72], ['Tabique (TIV)', 13, 'mm', 6, 11]], informe: 'Ventrículo izquierdo de tamaño normal que bombea bien.', alertas: ['Insuficiencia aórtica moderada'] }]) },
       { id: 'j5', clave: 'salud_medicamentos', valor: JSON.stringify([{ id: 'm1', nombre: 'Losartán', dosis: '50 mg', cuando: '1 en la mañana', para: 'presión', receta: new Date(Date.now() + 4 * 864e5).toISOString().slice(0, 10), estado: 'si' }]) },
       { id: 'jc1', clave: 'clima_campos', valor: JSON.stringify([{ id: 'cp1', nombre: 'San Luis (inventado)', lat: -34.77, lon: -55.6 }, { id: 'cp2', nombre: 'Campo del norte (inventado)', lat: -31.38, lon: -57.96 }, { id: 'cp3', nombre: 'La Chacra (inventado)', lat: null, lon: null }]) },
+      { id: 'jc3', clave: 'clima_inumet', valor: JSON.stringify({ estacion: 'Atlántida', dias: Object.fromEntries([[0, 4.6, 11], [1, 0, 24], [2, 17.4, 24], [3, 2, 12], [5, 0, 24], [9, 33.2, 24], [14, 6, 24]].map(([d, mm, h]) => [antes(d), { mm, h }])) }) },
       { id: 'jc2', clave: 'clima_lluvias', valor: JSON.stringify([[0, 'cp1', 12], [2, 'cp1', 4.5], [3, 'cp2', 30], [5, 'cp1', 18], [9, 'cp1', 41, 'con granizo'], [9, 'cp2', 22], [14, 'cp1', 8], [16, 'cp2', 15], [21, 'cp1', 27], [33, 'cp1', 10], [38, 'cp2', 44], [47, 'cp1', 35], [60, 'cp1', 22], [75, 'cp2', 18], [90, 'cp1', 55], [120, 'cp1', 31], [150, 'cp1', 64], [180, 'cp2', 25], [210, 'cp1', 40], [250, 'cp1', 70], [300, 'cp1', 38], [340, 'cp1', 52]].map(([d, campo, mm, nota], i) => ({ id: 'lp' + i, campo, fecha: antes(d), mm, origen: i % 3 ? 'mano' : 'foto', ...(nota ? { nota } : {}) }))) },
       { id: 'j6', clave: 'salud_citas', valor: JSON.stringify([{ id: 'c1', especialidad: 'Cardiología – Dr. Pérez', fecha: new Date(Date.now() + 864e5).toISOString().slice(0, 10), hora: '10:30', lugar: 'Camedur sede central', nota: 'llevar análisis' }]) }],
     facturas: [{ id: 'f1', empresa: 'UTE', propiedad: 'san_luis', monto: 1890, moneda: 'UYU', vence: antes(2), pagada: false }, { id: 'f2', empresa: 'Antel', propiedad: 'casa', monto: 1450, moneda: 'UYU', vence: antes(-9), pagada: false }, { id: 'f3', empresa: 'UTE', cuenta: '0000000000', estado: 'confirmar', monto: 990, moneda: 'UYU', vence: antes(-5), pagada: false }],
@@ -1330,7 +1331,22 @@ const mmTxt = v => (Math.round(v * 10) / 10).toLocaleString('es-UY') + ' mm';
 const soloAuto = c => !!c && (c.solo_auto ?? /\b(san jorge|las minas|minas)\b/i.test(c.nombre || ''));
 const delCampo = id => soloAuto(camposClima().find(c => c.id === id)) ? [] : lluvias().filter(x => x.campo === id && !['auto', 'diario', 'diario_ant'].includes(x.origen)); // lo de la Jefatura va aparte; lo anotado antes desde Open-Meteo ('auto') queda guardado pero no cuenta
 const mmEntre = (id, desde, hasta) => delCampo(id).filter(x => x.fecha >= desde && x.fecha <= hasta).reduce((s, x) => s + Number(x.mm || 0), 0);
-const ORIGEN = { mano: 'medición manual', foto: 'medición manual (foto)', auto: 'automático (Open-Meteo)', mail: 'por mail', radio: 'lista de la radio', diario: 'Jefatura', diario_ant: 'Durazno Digital (otra localidad)' };
+const ORIGEN = { mano: 'medición manual', foto: 'medición manual (foto)', auto: 'automático (Open-Meteo)', mail: 'por mail', radio: 'lista de la radio', diario: 'Jefatura', inumet: 'Atlántida (Inumet)', diario_ant: 'Durazno Digital (otra localidad)' };
+// San Luis no tiene medidor oficial y la Jefatura es de Durazno: ahí va, en lugar de la Jefatura, lo que mide Inumet en Atlántida (a unos 15 km).
+// Lo guarda el servidor cada hora en el ajuste clima_inumet ({dias: {fecha: {mm, h}}}, h = horas con dato). Se cambia en «Editar campo».
+const cercaAtlantida = c => conUbicacion(c) && Math.hypot((c.lat + 34.78) * 111, (c.lon + 55.753) * 91) < 25;
+const conInumet = c => !!c && (c.inumet ?? (cercaAtlantida(c) || (!conUbicacion(c) && /\bsan luis\b/i.test(c.nombre || ''))));
+const diasInumet = () => leerAjuste('clima_inumet', null)?.dias || {};
+const fuenteAuto = c => conInumet(c) ? ORIGEN.inumet : 'Jefatura';
+let inumetPedido = 0;
+async function traerInumet() {
+  if (PRUEBA || Date.now() - inumetPedido < 1_800_000 || !camposClima().some(conInumet)) return;
+  inumetPedido = Date.now();
+  try {
+    const { cambios } = await pedirAsistente({}, 'lluvia_inumet');
+    if (cambios) { D.ajustes = await db.sel('ajustes'); pintarClima(); }
+  } catch { inumetPedido = Date.now() - 1_500_000; /* no contestó: se prueba en 5 minutos; queda a la vista lo guardado */ }
+}
 // Lluvias de Durazno Digital (Pluviómetro Departamental): una vez cada media hora al entrar a Clima. Se guarda aparte: lo medido por el usuario no se toca.
 let diarioPedido = 0;
 // Partes de la Jefatura publicados por varios medios (Durazno Hoy, Infopráctica, Durazno Digital), en texto o como foto: están en partes-lluvia.json. Fecha = día del parte (corte a las 7:00).
@@ -1384,8 +1400,8 @@ function puntosClima() {
   const dias = periodoClima === 'semana' ? Array.from({ length: 7 }, (_, i) => sumarDias(hoy(), i - 6)) : Array.from({ length: Number(finDeMes(mesClima).slice(8)) }, (_, i) => mesClima + '-' + String(i + 1).padStart(2, '0'));
   return dias.map(f => ({ f, desde: f, hasta: f, etiqueta: String(Number(f.slice(8))) }));
 }
-// Lluvia de la Jefatura en cada campo: lo que publicó Durazno Digital. Sin ningún dato en el período devuelve null (no es lo mismo que 0 mm).
-const diarioDe = id => Object.fromEntries(lluvias().filter(x => x.campo === id && x.origen === 'diario').map(x => [x.fecha, Number(x.mm) || 0]));
+// Lluvia automática de cada campo: la de la Jefatura (lo que publicó Durazno Digital) o, en San Luis, la de Inumet en Atlántida. Sin ningún dato en el período devuelve null (no es lo mismo que 0 mm).
+const diarioDe = id => conInumet(camposClima().find(c => c.id === id)) ? Object.fromEntries(Object.entries(diasInumet()).map(([f, d]) => [f, Number(d.mm) || 0])) : Object.fromEntries(lluvias().filter(x => x.campo === id && x.origen === 'diario').map(x => [x.fecha, Number(x.mm) || 0]));
 const autoEntre = (id, desde, hasta) => { const l = Object.entries(diarioDe(id)).filter(([f]) => f >= desde && f <= hasta); return l.length ? l.reduce((t, [, v]) => t + v, 0) : null; };
 // Pronóstico de Yr y Open-Meteo. Se vuelve a pedir (al entrar a Clima o al volver al programa) si cambió el día o pasó una hora; mientras tanto queda a la vista lo anterior.
 const PRON_VISTO = {}, PRON_PIDE = {};
@@ -1485,10 +1501,10 @@ function diasDeTodos(cs, desde, hasta) {
   const dias = {};
   for (const c of cs) {
     for (const x of delCampo(c.id)) if (x.fecha >= desde && x.fecha <= hasta) { const d = (dias[x.fecha] ??= {})[c.id] ??= {}; d.v = (d.v || 0) + Number(x.mm || 0); }
-    for (const [f, v] of Object.entries(diarioDe(c.id))) if (f >= desde && f <= hasta) ((dias[f] ??= {})[c.id] ??= {}).au = v;
+    for (const [f, v] of Object.entries(diarioDe(c.id))) if (f >= desde && f <= hasta && (v || !conInumet(c) || dias[f]?.[c.id])) ((dias[f] ??= {})[c.id] ??= {}).au = v; // Inumet trae todos los días: los de 0 mm no se listan
   }
   const fs = Object.keys(dias).sort().reverse();
-  return desplegableDias('clima-dias', fs.length, fs.map(f => `<div class="dia-lluvia"><b>${esc(diaLargo(f))}</b>` + cs.filter(c => dias[f][c.id]).map(c => { const d = dias[f][c.id]; return `<button class="fila" data-campo="${esc(c.id)}"><span>${esc(c.nombre)}</span><span>${[d.v != null ? mmTxt(d.v) : '', d.au != null ? `<small>Jefatura</small> ${mmTxt(d.au)}` : ''].filter(Boolean).join(' · ')}</span></button>`; }).join('') + '</div>').join(''));
+  return desplegableDias('clima-dias', fs.length, fs.map(f => `<div class="dia-lluvia"><b>${esc(diaLargo(f))}</b>` + cs.filter(c => dias[f][c.id]).map(c => { const d = dias[f][c.id]; return `<button class="fila" data-campo="${esc(c.id)}"><span>${esc(c.nombre)}</span><span>${[d.v != null ? mmTxt(d.v) : '', d.au != null ? `<small>${conInumet(c) ? 'Atlántida' : 'Jefatura'}</small> ${mmTxt(d.au)}` : ''].filter(Boolean).join(' · ')}</span></button>`; }).join('') + '</div>').join(''));
 }
 function vistaClima() {
   if (!D.ajustes) return faltaBase;
@@ -1499,7 +1515,7 @@ function vistaClima() {
   // recuadros: hoy, la medición manual y la Jefatura del período elegido arriba (Semana = últimos 7 días, Mes = este mes)
   const desdeT = tiraPeriodo === 'hoy' ? h : tiraPeriodo === 'mes' ? mesIni : tiraPeriodo === 'anio' ? hace12Meses() : semana;
   const filtro = cs.length ? `<div class="seg seg4 filtro-tiras">${[['hoy', 'Hoy'], ['semana', 'Semana'], ['mes', 'Mes'], ['anio', 'Año']].map(([v, t]) => `<label><input type="radio" name="tira-periodo" value="${v}"${tiraPeriodo === v ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>` : '';
-  const tiras = cs.map(c => { const au = autoEntre(c.id, desdeT, h); return `<button class="forma-gasto" data-campo="${esc(c.id)}" style="--t:var(--c-clima)"><span>🌧️</span><b>${esc(c.nombre)}</b><i class="tira-mm">${soloAuto(c) ? '' : `<em class="mm-hoy">Medición manual<strong>${mmTxt(mmEntre(c.id, desdeT, h))}</strong></em>`}<em class="mm-auto">Jefatura<strong>${au == null ? 'sin dato' : mmTxt(au)}</strong></em></i></button>`; }).join('');
+  const tiras = cs.map(c => { const au = autoEntre(c.id, desdeT, h); return `<button class="forma-gasto" data-campo="${esc(c.id)}" style="--t:var(--c-clima)"><span>🌧️</span><b>${esc(c.nombre)}</b><i class="tira-mm">${soloAuto(c) ? '' : `<em class="mm-hoy">Medición manual<strong>${mmTxt(mmEntre(c.id, desdeT, h))}</strong></em>`}<em class="mm-auto">${fuenteAuto(c)}<strong>${au == null ? 'sin dato' : mmTxt(au)}</strong></em></i></button>`; }).join('');
   // dos pestañas: Lluvia (lo medido) y Pronóstico (los próximos 7 días de cada campo)
   const pestañas = cs.length ? `<div class="seg pestañas-clima">${[['lluvia', '🌧️ Lluvia'], ['pronostico', '🌤️ Pronóstico']].map(([v, t]) => `<label><input type="radio" name="vista-clima" value="${v}"${climaVista === v ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>` : '';
   if (cs.length && climaVista === 'pronostico') return pestañas + vistaPronostico(cs);
@@ -1509,7 +1525,7 @@ function vistaClima() {
   const k = 'clima-cargar';
   const anotar = conMedidor ? '<button class="forma-gasto" id="lluvia-mano" style="--t:var(--c-debo)"><span>✍️</span><b>Anotar lluvia</b><small>Fecha y milímetros</small></button>' : '';
   return pestañas + anotar + '<h2>Mis campos</h2>' + filtro + diasDeTodos(cs, desdeT, h) + tiras +
-    (cs.length > 1 ? `<h2>Lluvia de ${nombreMes(h.slice(0, 7))} por campo</h2>` + delMes.map(([c, v]) => `<button class="fila cat" data-campo="${esc(c.id)}"><span>${esc(c.nombre)}${soloAuto(c) ? ' <small>(Jefatura)</small>' : ' <small>(medición manual)</small>'}<i class="barra"><b style="width:${Math.max(3, Math.round((v || 0) / mayor * 100))}%"></b></i></span><span>${v == null ? 'sin dato' : mmTxt(v)}</span></button>`).join('') : '') +
+    (cs.length > 1 ? `<h2>Lluvia de ${nombreMes(h.slice(0, 7))} por campo</h2>` + delMes.map(([c, v]) => `<button class="fila cat" data-campo="${esc(c.id)}"><span>${esc(c.nombre)}${soloAuto(c) ? ` <small>(${conInumet(c) ? 'Atlántida, Inumet' : 'Jefatura'})</small>` : ' <small>(medición manual)</small>'}<i class="barra"><b style="width:${Math.max(3, Math.round((v || 0) / mayor * 100))}%"></b></i></span><span>${v == null ? 'sin dato' : mmTxt(v)}</span></button>`).join('') : '') +
     `<details class="hist-dia guardados clima-cargar" data-abre="${k}"${abiertos.has(k) ? ' open' : ''}><summary><b>${cargar ? 'Foto del medidor y campos nuevos' : 'Agregar campos'}</b><small>${cargar ? 'Foto del medidor o campo nuevo' : 'Campo nuevo'}</small></summary><div class="dentro">${cargar + nuevo}</div></details>`;
 }
 // Barras del período: la medición manual (azul) y una raya naranja con lo de la Jefatura. Tocar una barra muestra el detalle abajo.
@@ -1517,32 +1533,33 @@ const GL = {};
 function graficoLluvia(c) {
   const ps = puntosClima().map(p => ({ ...p, v: mmEntre(c.id, p.desde, p.hasta), au: autoEntre(c.id, p.desde, p.hasta) }));
   const max = Math.max(1, ...ps.map(p => Math.max(p.v, p.au || 0))) * 1.1, ralo = ps.length > 14, h = hoy();
-  const sa = soloAuto(c); GL.ps = ps; GL.sa = sa;
+  const sa = soloAuto(c); GL.ps = ps; GL.sa = sa; GL.fuente = fuenteAuto(c);
   return `<div class="graf-dias graf-lluvia"><div class="gd-barras">` +
-    ps.map((p, i) => `<button type="button" data-gl="${i}" class="${p.desde <= h && p.hasta >= h ? 'hoy' : ''}" aria-label="${esc(p.etiqueta)}: ${sa ? 'Jefatura ' + (p.au == null ? 'sin dato' : mmTxt(p.au)) : mmTxt(p.v)}"><b style="height:${p.v ? Math.max(2, p.v / max * 100) : 0}%"></b>${p.au ? `<i class="gl-auto" style="bottom:${p.au / max * 100}%"></i>` : ''}</button>`).join('') + '</div>' +
+    ps.map((p, i) => `<button type="button" data-gl="${i}" class="${p.desde <= h && p.hasta >= h ? 'hoy' : ''}" aria-label="${esc(p.etiqueta)}: ${sa ? GL.fuente + ' ' + (p.au == null ? 'sin dato' : mmTxt(p.au)) : mmTxt(p.v)}"><b style="height:${p.v ? Math.max(2, p.v / max * 100) : 0}%"></b>${p.au ? `<i class="gl-auto" style="bottom:${p.au / max * 100}%"></i>` : ''}</button>`).join('') + '</div>' +
     `<div class="gd-dias">${ps.map((p, i) => `<span>${!ralo || i === 0 || (i + 1) % 5 === 0 ? p.etiqueta : ''}</span>`).join('')}</div>` +
-    `<p class="gl-leyenda">${sa ? '' : '<span class="gl-m"></span>medición manual '}<span class="gl-a"></span>Jefatura</p>` +
+    `<p class="gl-leyenda">${sa ? '' : '<span class="gl-m"></span>medición manual '}<span class="gl-a"></span>${GL.fuente}</p>` +
     `<p class="gd-info" id="gl-info">Tocá una barra para ver ese ${periodoClima === 'anio' ? 'mes' : 'día'}.</p></div>`;
 }
 function verLluvia(b) {
   const p = GL.ps?.[b.dataset.gl]; if (!p) return;
   b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('elegida', x === b));
   const nd = periodoClima === 'anio' ? nombreMes(p.f) : p.f === hoy() ? 'hoy ' + dia(p.f).slice(0, 5) : NOMBRE_DIA(p.f) + ' ' + dia(p.f).slice(0, 5);
-  if (GL.sa) { $('#gl-info').innerHTML = `<b>${esc(nd[0].toUpperCase() + nd.slice(1))}: ${p.au != null ? mmTxt(p.au) : 'sin dato'}</b> · Jefatura`; return; }
-  $('#gl-info').innerHTML = `<b>${esc(nd[0].toUpperCase() + nd.slice(1))}: ${mmTxt(p.v)}</b> medición manual · Jefatura ${p.au != null ? mmTxt(p.au) : 'sin dato'}`;
+  if (GL.sa) { $('#gl-info').innerHTML = `<b>${esc(nd[0].toUpperCase() + nd.slice(1))}: ${p.au != null ? mmTxt(p.au) : 'sin dato'}</b> · ${GL.fuente}`; return; }
+  $('#gl-info').innerHTML = `<b>${esc(nd[0].toUpperCase() + nd.slice(1))}: ${mmTxt(p.v)}</b> medición manual · ${GL.fuente} ${p.au != null ? mmTxt(p.au) : 'sin dato'}`;
 }
 function vistaCampo() {
   const c = camposClima().find(x => x.id === campoSel); if (!c) return '<p class="vacio">No encontré el campo.</p>';
   const ps = puntosClima(), desde = ps[0].desde, hasta = ps.at(-1).hasta;
-  const regs = [...delCampo(c.id), ...lluvias().filter(x => x.campo === c.id && x.origen === 'diario')].filter(x => x.fecha >= desde && x.fecha <= hasta).sort((x, y) => y.fecha.localeCompare(x.fecha) || String(y.id).localeCompare(String(x.id)));
-  const mias = regs.filter(x => x.origen !== 'diario'), total = mias.reduce((s, x) => s + Number(x.mm || 0), 0), conLluvia = new Set(mias.filter(x => Number(x.mm) > 0).map(x => x.fecha)).size, autoTot = autoEntre(c.id, desde, hasta);
+  const mios = delCampo(c.id), automaticos = conInumet(c) ? Object.entries(diasInumet()).filter(([f, d]) => d.mm || mios.some(x => x.fecha === f)).map(([f, d]) => ({ id: 'in' + f, fecha: f, mm: d.mm, origen: 'inumet', nota: f === hoy() ? 'hasta ahora' : d.h < 24 ? 'faltan horas' : '' })) : lluvias().filter(x => x.campo === c.id && x.origen === 'diario');
+  const regs = [...mios, ...automaticos].filter(x => x.fecha >= desde && x.fecha <= hasta).sort((x, y) => y.fecha.localeCompare(x.fecha) || String(y.id).localeCompare(String(x.id)));
+  const mias = regs.filter(x => !['diario', 'inumet'].includes(x.origen)), total = mias.reduce((s, x) => s + Number(x.mm || 0), 0), conLluvia = new Set(mias.filter(x => Number(x.mm) > 0).map(x => x.fecha)).size, autoTot = autoEntre(c.id, desde, hasta);
   const sa = soloAuto(c), diasAuto = Object.entries(diarioDe(c.id)).filter(([f, v]) => f >= desde && f <= hasta && v > 0).length;
   const seg = `<div class="seg seg4">${[['hoy', 'Hoy'], ['semana', 'Semana'], ['mes', 'Mes'], ['anio', 'Año']].map(([v, t]) => `<label><input type="radio" name="periodo-clima" value="${v}"${periodoClima === v ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
-  const nota = autoTot == null ? `<p class="sub nota">No hay partes de la Jefatura para ${esc(c.localidad || c.nombre)} en este período. La localidad se cambia en «Editar campo».</p>` : '';
+  const nota = conInumet(c) ? `<p class="sub nota">${autoTot == null ? 'No hay datos de Atlántida guardados en este período. ' : ''}Atlántida es el medidor oficial más cercano a San Luis (unos 15 km): sirve de referencia, puede haber llovido distinto. Datos de <a href="https://www.inumet.gub.uy/reportes/pages/datos24hv2" target="_blank" rel="noopener">Inumet</a>.</p>` : autoTot == null ? `<p class="sub nota">No hay partes de la Jefatura para ${esc(c.localidad || c.nombre)} en este período. La localidad se cambia en «Editar campo».</p>` : '';
   return seg + (periodoClima === 'mes' ? `<input type="month" id="mes-clima" value="${mesClima}" max="${hoy().slice(0, 7)}" aria-label="Mes">` : '') +
-    totales(sa ? [['Jefatura', `<b>${autoTot != null ? mmTxt(autoTot) : '—'}</b>`], ['Días con lluvia', `<b>${autoTot != null ? diasAuto : '—'}</b>`]] : [['Medición manual', `<b>${mmTxt(total)}</b>`], ['Días con lluvia', `<b>${conLluvia}</b>`], ['Jefatura', `<b>${autoTot != null ? mmTxt(autoTot) : 'sin dato'}</b>`]]) +
+    totales(sa ? [[fuenteAuto(c), `<b>${autoTot != null ? mmTxt(autoTot) : '—'}</b>`], ['Días con lluvia', `<b>${autoTot != null ? diasAuto : '—'}</b>`]] : [['Medición manual', `<b>${mmTxt(total)}</b>`], ['Días con lluvia', `<b>${conLluvia}</b>`], [fuenteAuto(c), `<b>${autoTot != null ? mmTxt(autoTot) : 'sin dato'}</b>`]]) +
     (periodoClima === 'hoy' ? '' : graficoLluvia(c)) + nota +
-    desplegableDias('campo-dias', new Set(regs.map(x => x.fecha)).size, regs.map(x => { const t = x.origen === 'diario' ? 'div' : 'button'; return `<${t} class="fila"${t === 'div' ? '' : ` data-lluvia="${esc(x.id)}"`}><span>${esc(periodoClima === 'anio' ? dia(x.fecha) : diaLargo(x.fecha))}<span class="sub">${esc([ORIGEN[x.origen] || 'a mano', x.nota].filter(Boolean).join(' · '))}</span></span><span>${esc(mmTxt(Number(x.mm)))}</span></${t}>`; }).join('')) +
+    desplegableDias('campo-dias', new Set(regs.map(x => x.fecha)).size, regs.map(x => { const t = ['diario', 'inumet'].includes(x.origen) ? 'div' : 'button'; return `<${t} class="fila"${t === 'div' ? '' : ` data-lluvia="${esc(x.id)}"`}><span>${esc(periodoClima === 'anio' ? dia(x.fecha) : diaLargo(x.fecha))}<span class="sub">${esc([ORIGEN[x.origen] || 'a mano', x.nota].filter(Boolean).join(' · '))}</span></span><span>${esc(mmTxt(Number(x.mm)))}</span></${t}>`; }).join('')) +
     '<div class="atajos"><button class="exportar" id="editar-campo">✎ Editar campo</button></div>';
 }
 // «-34.77, -55.60» o un enlace de Google Maps con las coordenadas (…/@-34.77,-55.60,15z o ?q=-34.77,-55.60)
@@ -1553,7 +1570,8 @@ function formCampo(c) {
     '<button type="button" class="exportar" id="ubicacion-aqui">📍 Estoy en el campo: usar mi ubicación</button><p class="sub">Si no estás en el campo: en Google Maps mantené apretado el dedo sobre el campo, tocá «Compartir», copiá el enlace y pegalo arriba (o los dos números, ej.: -34.7712, -55.6034).</p><p class="sub">Con la ubicación traigo el pronóstico de esa zona.</p>' +
     campo('localidad', 'Localidad en las listas de lluvia (opcional)', 'maxlength="60" placeholder="Ej.: San Jorge, Ciudad Durazno"') +
     '<p class="sub">Como aparece en las listas de la radio o de la Jefatura (Durazno Digital): de ahí sale la lluvia. Vacío = el nombre del campo.</p>' +
-    `<label class="tema-not"><input type="checkbox" name="solo_auto"${soloAuto(c) ? ' checked' : ''}> No hay medidor: usar solo Jefatura</label>`,
+    `<label class="tema-not"><input type="checkbox" name="solo_auto"${soloAuto(c) ? ' checked' : ''}> No hay medidor: usar solo lo automático (Jefatura o Inumet)</label>` +
+    `<label class="tema-not"><input type="checkbox" name="inumet"${conInumet(c) ? ' checked' : ''}> Mostrar la lluvia de Atlántida (Inumet) en lugar de la Jefatura</label>`,
     [['Guardar', async f => {
       const u = String(f.ubicacion || '').trim();
       let pos = u ? leerUbicacion(u) : null;
@@ -1566,6 +1584,8 @@ function formCampo(c) {
       }
       if (u && !pos) throw new Error('No entendí la ubicación. Pegá el enlace de Google Maps o los dos números (latitud, longitud).');
       const nuevo = { ...(c || {}), id: c?.id || 'cp' + Date.now().toString(36), nombre: f.nombre.trim(), lat: pos?.lat ?? null, lon: pos?.lon ?? null, localidad: String(f.localidad || '').trim().slice(0, 60) || null, solo_auto: !!f.solo_auto };
+      // sin tocar la casilla queda en automático (por la ubicación); si se cambió, vale lo elegido
+      if (c ? c.inumet != null || !!f.inumet !== conInumet(c) : f.inumet) nuevo.inumet = !!f.inumet;
       delete PRON[nuevo.id];
       return ponerAjuste('clima_campos', [...camposClima().filter(x => x.id !== nuevo.id), nuevo]);
     }, 'si'], ...(c ? [['Borrar', async () => {
@@ -2080,7 +2100,7 @@ async function pintar() {
   const campoVisto = tab === 'clima_campo' && camposClima().find(x => x.id === campoSel);
   if (campoVisto) traerPronostico(campoVisto);
   if (tab === 'clima') camposClima().forEach(traerPronostico);
-  if (tab.startsWith('clima') && D.ajustes) localidadLasMinas().catch(() => {}).then(traerLluviaDiario);
+  if (tab.startsWith('clima') && D.ajustes) localidadLasMinas().catch(() => {}).then(traerLluviaDiario).then(traerInumet);
   if (tab === 'noticias') traerNoticiasApp();
   document.body.dataset.pantalla = tab;
   $('#titulo').textContent = tab === 'categoria' ? catSel.split('|')[0] : campoVisto ? campoVisto.nombre : PANTALLAS[tab];
@@ -2498,6 +2518,7 @@ setInterval(() => {
   if (!tab.startsWith('clima') || !D.ajustes || document.visibilityState !== 'visible' || dlg.open || (!PRUEBA && (!ses || vencida()))) return;
   camposClima().forEach(traerPronostico);
   traerLluviaDiario();
+  traerInumet();
 }, 60_000);
 
 if (PRUEBA) pintar();
