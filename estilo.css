@@ -520,3 +520,8 @@ a.pron-dia:active { background: color-mix(in srgb, var(--c-clima) 24%, var(--caj
 .dia-lluvia { padding: 10px 0 2px; }
 .dia-lluvia > b { font-size: 14px; color: var(--suave); }
 .dia-lluvia small { color: var(--suave); font-weight: 400; }
+/* Facturas sin pagar: el botón "Ya pagué" al lado de cada una */
+.fila-factura { display: flex; align-items: center; background: var(--caja); border-radius: 14px; margin-bottom: 6px; padding-right: 10px; }
+.fila-factura .fila { flex: 1; min-width: 0; border-bottom: 0; }
+.ya-pague { flex: none; height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--acento); color: var(--sobre); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+.ya-pague:disabled { opacity: .5; }
