@@ -140,6 +140,7 @@ function datosAvisos() {
     const fecha = mesProx + '-' + String(r.dia).padStart(2, '0');
     if (fecha > h && fecha <= en3) atender.push(['repetidos', (fecha === mañana ? 'Mañana toca: ' : 'Se carga el ' + dia(fecha) + ': ') + r.categoria, 'Gasto que se repite cada mes' + (PROP[r.propiedad] ? ' · ' + PROP[r.propiedad] : ''), plata(r.monto, r.moneda), '']);
   }
+  if (faltaPrex()) atender.push(['economia', 'Cargar Prex', 'Falta el resumen de ' + faltaPrex(), '', '']);
   const visto = Number(localStorage.getItem('avisos_visto') || 0);
   const nuevo = x => x.creado && Date.parse(x.creado) > visto;
   for (const g of D.gastos.filter(nuevo)) novedades.push(['gastos', 'Gasto nuevo · ' + g.categoria, dia(g.fecha), plata(g.monto, g.moneda), '']);
@@ -286,7 +287,7 @@ const VISTAS = {
     const estado = pendiente => `<span class="estado ${pendiente ? 'rojo' : 'verde'}" role="img" aria-label="${pendiente ? 'pendiente' : 'al día'}"></span>`;
     // Tiras de colores, una abajo de la otra (como el inicio)
     const tira = (a, nombre, icono, color, pendiente) => `<a class="tarjeta ancha" href="#${a}" style="--t:${color};--i:${i++}"><span class="icono">${ICONOS[icono]}</span><span class="nombre">${nombre}</span>${pendiente === null ? '' : estado(pendiente)}</a>`;
-    return `<p class="cambio economia-dolar">${cambioTexto()}</p><div class="tarjetas">` +
+    return `<p class="cambio economia-dolar">${cambioTexto()}</p>${faltaPrex() ? `<button class="fila aviso-prex" data-prex><span>💜 Cargar Prex<span class="sub">Falta el resumen de ${faltaPrex()}. Pasale la foto a Claude y pegá acá la lista.</span></span><span>›</span></button>` : ''}<div class="tarjetas">` +
       tira('ingresar', 'Ingresar gasto', 'recibo_mas', 'var(--c-ing)', null) +
       tira('gastos', 'Gastos', 'billetera', 'var(--c-gastos)', false) +
       tira('facturas', 'Facturas', 'factura', 'var(--c-fact)', vencida) +
@@ -2325,6 +2326,36 @@ const achicarFoto = async archivo => {
   const blob = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', 0.82));
   return new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = ko; r.readAsDataURL(blob); });
 };
+// En la lista también pueden venir entregas: "pago a" (Debo yo) y "cobro de" (Me deben), con el nombre en el detalle.
+const ENTREGAS = { 'pago a': 'debo', 'cobro de': 'me_deben' };
+function verEntrega(g) {
+  const sentido = ENTREGAS[g.categoria], n = g.detalle.toLowerCase(), iguales = D.personas.filter(q => q.nombre.toLowerCase() === n), parecidas = D.personas.filter(q => q.nombre.toLowerCase().split(/\s+/).includes(n));
+  const q = iguales[0] || (parecidas.length === 1 ? parecidas[0] : null);
+  if (!q && parecidas.length > 1) return { texto: 'hay más de una persona con ese nombre: anotalo a mano', saltar: true };
+  const suyos = q ? prestamosDe(q, sentido).filter(p => p.moneda === g.moneda) : [], pend = suyos.filter(p => p.saldo > 0);
+  const falta = Math.round(pend.reduce((t, p) => t + p.saldo, 0) * 100) / 100;
+  // La misma entrega ya anotada (aunque haya quedado repartida entre varios préstamos)
+  const porDia = {};
+  for (const x of D.pagos.filter(x => suyos.some(p => p.id === x.prestamo_id))) porDia[x.fecha] = (porDia[x.fecha] || 0) + Number(x.monto);
+  if (Object.entries(porDia).some(([f, t]) => Math.abs(t - g.monto) < 0.01 && Math.abs(Date.parse(f) - Date.parse(g.fecha)) <= 7 * 864e5)) return { texto: 'ya estaba en el historial, no se repite', saltar: true };
+  if (pend.length && g.monto > falta) return { texto: `no se carga: el saldo es de solo ${plata(falta, g.moneda)}`, saltar: true };
+  if (!pend.length) return { q, sentido, pend, texto: 'sin saldo pendiente: queda en el historial como saldado' };
+  return { q, sentido, pend, texto: `saldo ahora ${plata(falta, g.moneda)}, queda ${plata(falta - g.monto, g.moneda)}` };
+}
+async function cargarEntrega(g) {
+  const v = verEntrega(g);
+  if (v.saltar) return;
+  if (v.pend.length) return repartir(v.pend, g.monto, g.fecha);
+  const q = v.q || await db.ins('personas', { nombre: g.detalle });
+  const p = await db.ins('prestamos', { persona_id: q.id, sentido: v.sentido, monto: g.monto, moneda: g.moneda, fecha: g.fecha, nota: 'ya saldado' });
+  await db.ins('pagos', { prestamo_id: p.id, monto: g.monto, fecha: g.fecha });
+}
+// Aviso del 1º de cada mes: falta el resumen de Prex del mes que terminó (está completo cuando se cargó con fecha del último día).
+function faltaPrex() {
+  const m = mesAnterior(hoy().slice(0, 7)), [a, b] = m.split('-').map(Number), ultimo = m + '-' + String(new Date(Date.UTC(a, b, 0)).getUTCDate()).padStart(2, '0');
+  if (D.gastos.some(g => /^prex /i.test(g.detalle || '') && g.fecha === ultimo)) return '';
+  return new Intl.DateTimeFormat('es-UY', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(a, b - 1, 1)));
+}
 // Varios gastos juntos, uno por renglón: fecha; categoría; monto; detalle (y USD al final si es en dólares).
 function leerListaGastos(texto) {
   return String(texto).split(/\n+/).map(x => x.trim()).filter(Boolean).map((renglon, i) => {
@@ -2332,26 +2363,32 @@ function leerListaGastos(texto) {
     const d = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(f), fecha = d ? `${d[3]}-${d[2].padStart(2, '0')}-${d[1].padStart(2, '0')}` : f;
     const monto = /^\d{1,3}(\.\d{3})*(,\d{1,2})?$|^\d+(,\d{1,2})?$/.test(m) ? Number(m.replace(/\./g, '').replace(',', '.')) : NaN;
     if (!/^\d{4}-\d\d-\d\d$/.test(fecha) || isNaN(Date.parse(fecha)) || !categoria || !(monto > 0)) throw new Error(`No entendí el renglón ${i + 1}: ${renglon.slice(0, 60)}`);
+    if (ENTREGAS[categoria.toLowerCase()] && !detalle) throw new Error(`Falta el nombre en el renglón ${i + 1}: ${renglon.slice(0, 60)}`);
     return { fecha, categoria: categoria.toLowerCase(), monto, detalle: detalle || null, moneda: /^usd$/i.test(mon) ? 'USD' : 'UYU' };
   });
 }
 // Los renglones de Prex son totales del mes: si ese mes ya estaba cargado, se corrige el importe en vez de sumarlo otra vez.
 const yaDePrex = g => /^prex /i.test(g.detalle || '') ? D.gastos.find(x => (x.detalle || '').toLowerCase() === g.detalle.toLowerCase() && x.fecha.slice(0, 7) === g.fecha.slice(0, 7) && x.moneda === g.moneda) : null;
+// El mismo gasto ya cargado (igual fecha, importe y detalle): si se pega la lista dos veces no se repite.
+const yaCargado = g => !yaDePrex(g) && D.gastos.some(x => x.fecha === g.fecha && x.moneda === g.moneda && Math.abs(Number(x.monto) - g.monto) < 0.01 && (x.detalle || '') === (g.detalle || ''));
 function pegarLista() {
   dialogo('Pegar una lista de gastos', '<p class="sub">Pegá la lista acá. Antes de guardar te muestro qué se va a cargar.</p><label>Lista<textarea name="lista" rows="7" required></textarea></label>',
     [['Ver', f => { revisarLista(leerListaGastos(f.lista)); return false; }, 'si']]);
 }
 function revisarLista(l) {
   if (!l.length) throw new Error('La lista está vacía.');
-  const meses = [...new Set(l.map(g => g.fecha.slice(0, 7)))].sort();
-  dialogo(`¿Cargo ${l.length === 1 ? 'este gasto' : 'estos ' + l.length + ' gastos'}?`, meses.map(m => {
-    const del = l.filter(g => g.fecha.startsWith(m)), tot = ['UYU', 'USD'].filter(x => del.some(g => g.moneda === x)).map(x => plata(del.filter(g => g.moneda === x).reduce((t, g) => t + Math.round(g.monto * 100), 0) / 100, x)).join(' · ');
-    return `<div class="resumen">` + del.map(g => `<p><span>${esc(g.categoria)}<span class="sub">${esc(g.detalle || dia(g.fecha))}${yaDePrex(g) ? ' · ya estaba, se actualiza' : ''}</span></span><span>${esc(plata(g.monto, g.moneda))}</span></p>`).join('') + `<p class="falta"><span>${esc(m.split('-').reverse().join('/'))}</span><b>${esc(tot)}</b></p></div>`;
+  const entregas = l.filter(g => ENTREGAS[g.categoria]), gastos = l.filter(g => !ENTREGAS[g.categoria]);
+  const meses = [...new Set(gastos.map(g => g.fecha.slice(0, 7)))].sort();
+  const repetido = g => { if (yaCargado(g)) return ' · ya estaba, no se repite'; const x = !yaDePrex(g) && D.gastos.find(x => x.moneda === g.moneda && x.fecha.slice(0, 7) === g.fecha.slice(0, 7) && Math.abs(Number(x.monto) - g.monto) < 1); return x ? ` · ⚠ ya hay uno igual: ${x.categoria}, ${dia(x.fecha)}` : ''; };
+  dialogo('¿Cargo esto?', entregas.map(g => `<div class="resumen"><p><span>${g.categoria === 'pago a' ? 'Pago a' : 'Cobro de'} ${esc(g.detalle)}<span class="sub">${esc(dia(g.fecha) + ' · ' + verEntrega(g).texto)}</span></span><span>${esc(plata(g.monto, g.moneda))}</span></p></div>`).join('') + meses.map(m => {
+    const del = gastos.filter(g => g.fecha.startsWith(m)), tot = ['UYU', 'USD'].filter(x => del.some(g => g.moneda === x)).map(x => plata(del.filter(g => g.moneda === x).reduce((t, g) => t + Math.round(g.monto * 100), 0) / 100, x)).join(' · ');
+    return `<div class="resumen">` + del.map(g => `<p><span>${esc(g.categoria)}<span class="sub">${esc(g.detalle || dia(g.fecha))}${yaDePrex(g) ? ' · ya estaba, se actualiza' : ''}${esc(repetido(g))}</span></span><span>${esc(plata(g.monto, g.moneda))}</span></p>`).join('') + `<p class="falta"><span>${esc(m.split('-').reverse().join('/'))}</span><b>${esc(tot)}</b></p></div>`;
   }).join(''), [['Guardar', async () => {
-    for (const g of l) { const ya = yaDePrex(g); ya ? await db.upd('gastos', ya.id, { monto: g.monto, fecha: g.fecha }) : await db.ins('gastos', { ...g, propiedad: null }); }
+    for (const g of entregas) await cargarEntrega(g);
+    for (const g of gastos) { if (yaCargado(g)) continue; const ya = yaDePrex(g); ya ? await db.upd('gastos', ya.id, { monto: g.monto, fecha: g.fecha }) : await db.ins('gastos', { ...g, propiedad: null }); }
   }, 'si']]);
 }
-main.addEventListener('click', e => { if (e.target.closest('#gasto-lista')) pegarLista(); });
+main.addEventListener('click', e => { if (e.target.closest('#gasto-lista, [data-prex]')) pegarLista(); });
 async function gastoDesdeFoto(archivo) {
   if (PRUEBA) return alert('En el modo de prueba no se leen fotos.');
   dialogo('Leyendo la factura…', '<p>Un momento, estoy mirando la foto.</p>', []);
@@ -2436,7 +2473,11 @@ function detalle(id) {
   if (id.startsWith('editar:')) return editarNombre(persona(id.slice(7)));
   if (id.startsWith('pago:')) {
     const x = D.pagos.find(x => x.id === id.slice(5)), p = D.prestamos.find(p => p.id === x.prestamo_id);
-    return dialogo('Pago de ' + plata(x.monto, p.moneda), `<p>Anotado el ${dia(x.fecha)}.</p><p class="sub">Si lo anotaste mal, borralo y volvé a anotarlo.</p>`, [borrar('pagos', x.id)]);
+    return dialogo('Pago de ' + plata(x.monto, p.moneda), `<p>${esc(persona(p.persona_id).nombre)} · ${dia(x.fecha)}</p>` + MONTO + campo('fecha', 'Fecha', 'type="date" required'), [['Guardar cambios', async f => {
+      const tope = Math.round((saldo(p) + Number(x.monto)) * 100) / 100;
+      if (Number(f.monto) > tope) throw new Error('No puede ser más de ' + plata(tope, p.moneda) + '.');
+      await db.upd('pagos', x.id, { monto: Number(f.monto), fecha: f.fecha });
+    }, 'si'], borrar('pagos', x.id)]), poner({ monto: x.monto, fecha: x.fecha });
   }
   if (id.startsWith('persona:')) {
     const q = persona(id.slice(8));
