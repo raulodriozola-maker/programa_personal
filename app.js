@@ -342,6 +342,7 @@ const VISTAS = {
 
 // "Me deben" / "Debo yo": un renglón por persona. Al tocarlo se abre su cuenta, donde también se edita o se borra.
 let verPersona = null;
+const histAbierto = () => abiertos.has('historial');
 const prestamosDe = (q, sentido) => D.prestamos.filter(p => p.persona_id === q.id && p.sentido === sentido).map(p => ({ ...p, saldo: saldo(p) })).sort((a, b) => a.fecha.localeCompare(b.fecha) || esInteres(a) - esInteres(b));
 function cuenta(sentido, q) {
   const l = prestamosDe(q, sentido);
@@ -353,19 +354,19 @@ function cuenta(sentido, q) {
     const de = abiertos.filter(p => p.moneda === m), era = de.reduce((t, p) => t + Number(p.monto), 0), falta = de.reduce((t, p) => t + p.saldo, 0);
     const interes = de.filter(esInteres).reduce((t, p) => t + Number(p.monto), 0);
     const arriba = interes ? `<p><span>Capital</span><span>${plata(era - interes, m)}</span></p><p><span>Interés</span><span>${plata(interes, m)}</span></p><p><span>Total</span><span>${plata(era, m)}</span></p>` : `<p><span>${debo ? 'Debías' : 'Debía'}</span><span>${plata(era, m)}</span></p>`;
-    return `<div class="resumen">${arriba}<p><span>${debo ? 'Pagaste' : 'Entregó'}</span><span class="pagada">${plata(era - falta, m)}</span></p><p class="falta"><span>Falta</span><b>${plata(falta, m)}</b></p></div>`;
+    return `<div class="resumen">${arriba}<p><span>${debo ? 'Entregaste' : 'Entregó'}</span><span class="pagada">${plata(era - falta, m)}</span></p><p class="falta"><span>Falta</span><b>${plata(falta, m)}</b></p></div>`;
   }).join('');
   const movs = l.flatMap(p => [{ fecha: p.fecha, id: p.id, titulo: esInteres(p) ? p.nota : p.nota ? 'Préstamo · ' + p.nota : 'Préstamo', der: plata(p.monto, p.moneda), clase: '', moneda: p.moneda, suma: Number(p.monto) },
-    ...D.pagos.filter(x => x.prestamo_id === p.id).map(x => ({ fecha: x.fecha, id: 'pago:' + x.id, titulo: debo ? 'Pagaste' : 'Entregó', der: '− ' + plata(x.monto, p.moneda), clase: 'pagada', moneda: p.moneda, suma: -Number(x.monto) }))])
+    ...D.pagos.filter(x => x.prestamo_id === p.id).map(x => ({ fecha: x.fecha, id: 'pago:' + x.id, titulo: debo ? 'Entregaste' : 'Entregó', der: '− ' + plata(x.monto, p.moneda), clase: 'pagada', moneda: p.moneda, suma: -Number(x.monto) }))])
     .sort((a, b) => a.fecha.localeCompare(b.fecha) || a.titulo.startsWith('Interés') - b.titulo.startsWith('Interés'));
   // Cómo va quedando el saldo después de cada movimiento (cada moneda por su lado).
   const va = { UYU: 0, USD: 0 };
   for (const x of movs) { va[x.moneda] = Math.round((va[x.moneda] + x.suma) * 100) / 100; x.queda = plata(va[x.moneda], x.moneda); }
   return fila('volver:', '‹ Volver a la lista', '', '') + `<h2>${esc(q.nombre)}${q.no_prestar ? ' ⛔' : ''}</h2>` +
     (resumen || `<p class="vacio">${debo ? 'No le debés nada.' : 'No te debe nada.'}</p>`) +
-    (abiertos.length ? `<div class="pagar"><button class="si" data-pago="todo">${debo ? 'Pagué todo' : 'Pagó todo'}</button><button data-pago="parte">${debo ? 'Adelanto' : 'Entrega'}</button></div><div class="pagar"><button data-pago="interes">Calcular interés</button></div>` : '') +
+    (abiertos.length ? `<div class="pagar"><button class="si" data-pago="todo">${debo ? 'Pagué todo' : 'Pagó todo'}</button><button data-pago="parte">Entrega</button></div><div class="pagar"><button data-pago="interes">Calcular interés</button></div>` : '') +
     (otro.length ? `<p class="sub nota">${debo ? 'Además te debe' : 'Además vos le debés'}: ${otro.map(p => plata(saldo(p), p.moneda)).join(' y ')}</p>` : '') +
-    (movs.length ? '<h2>Movimientos</h2><p class="sub nota">Tocá uno para borrarlo o corregirlo.</p>' + movs.map(x => fila(x.id, x.titulo, dia(x.fecha) + ' · saldo ' + x.queda, x.der, '', x.clase)).join('') : '') +
+    (movs.length ? `<details class="historial" data-abre="historial"${histAbierto() ? ' open' : ''}><summary>Historial <span>${movs.length === 1 ? '1 movimiento' : movs.length + ' movimientos'}</span></summary><p class="sub nota">Tocá uno para borrarlo o corregirlo.</p>` + movs.map(x => fila(x.id, x.titulo, dia(x.fecha) + ' · saldo ' + x.queda, x.der, '', x.clase)).join('') + '</details>' : '') +
     '<h2>Persona</h2>' + fila('editar:' + q.id, 'Editar o borrar', 'Cambiar el nombre o borrar a esta persona', '');
 }
 // Anota lo que pagó: va cubriendo los préstamos del más viejo al más nuevo.
@@ -427,7 +428,7 @@ function anotarPago(que) {
   const FECHA = campo('fecha', 'Fecha', `type="date" value="${hoy()}" required`);
   if (que === 'todo') return dialogo(debo ? 'Le pagaste todo a ' + q.nombre : q.nombre + ' pagó todo', `<p>Se anota un pago de ${cuanto} y queda en cero.</p>` + FECHA,
     [['Sí, anotar', async f => { for (const m of monedas) await repartir(abiertos.filter(p => p.moneda === m), falta(m), f.fecha); }, 'si']]);
-  dialogo((debo ? 'Adelanto · ' : 'Entrega · ') + q.nombre, `<p class="sub">Falta ${cuanto}.</p>` + MONTO + (monedas.length > 1 ? MONEDA : '') + FECHA + '<div id="queda"></div>',
+  dialogo('Entrega · ' + q.nombre, `<p class="sub">Falta ${cuanto}.</p>` + MONTO + (monedas.length > 1 ? MONEDA : '') + FECHA + '<div id="queda"></div>',
     [['Guardar', async f => {
       const m = f.moneda || monedas[0];
       if (Number(f.monto) > falta(m)) throw new Error('Falta solo ' + plata(falta(m), m) + '.');
@@ -443,8 +444,9 @@ function anotarPago(que) {
 function vistaPrestamos(sentido) {
   const abierta = D.personas.find(x => x.id === verPersona);
   if (abierta) return cuenta(sentido, abierta);
-  // En "Me deben" están todas las personas; en "Debo yo", solo a quienes se les debió algo.
-  const gente = D.personas.map(q => ({ q, l: prestamosDe(q, sentido) })).filter(x => sentido === 'me_deben' || x.l.length)
+  // En "Me deben" no aparece a quien le debe él (salvo que esa persona también le deba); en "Debo yo", solo a quienes se les debió algo.
+  const leDebo = (q, l) => { const suyos = D.prestamos.filter(p => p.persona_id === q.id && p.sentido === 'debo'); return !l.some(p => p.saldo > 0) && suyos.length > 0 && (!l.length || suyos.some(p => saldo(p) > 0)); };
+  const gente = D.personas.map(q => ({ q, l: prestamosDe(q, sentido) })).filter(x => sentido === 'me_deben' ? !leDebo(x.q, x.l) : x.l.length)
     .map(x => ({ ...x, abiertos: x.l.filter(p => p.saldo > 0) }));
   const linea = ({ q, l: todos, abiertos: deuda }) => {
     const l = todos.filter(p => !esInteres(p)), abiertos = deuda.some(p => !esInteres(p)) ? deuda.filter(p => !esInteres(p)) : deuda;

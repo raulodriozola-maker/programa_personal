@@ -525,3 +525,10 @@ a.pron-dia:active { background: color-mix(in srgb, var(--c-clima) 24%, var(--caj
 .fila-factura .fila { flex: 1; min-width: 0; border-bottom: 0; }
 .ya-pague { flex: none; height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--acento); color: var(--sobre); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
 .ya-pague:disabled { opacity: .5; }
+/* Historial de entregas y préstamos de una persona: se despliega al tocarlo */
+.historial { margin: 14px 0; }
+.historial > summary { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 52px; padding: 0 16px; border: 1px solid var(--linea); border-radius: 14px; background: var(--caja); font-weight: 700; cursor: pointer; list-style: none; }
+.historial > summary::-webkit-details-marker { display: none; }
+.historial > summary span { font-weight: 400; font-size: 14px; opacity: .75; }
+.historial > summary span::after { content: ' ▾'; }
+.historial[open] > summary span::after { content: ' ▴'; }
