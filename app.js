@@ -215,7 +215,7 @@ function resultadosBusqueda() {
 const VISTAS = {
   gastos() {
     const l = gastosDelMes(), tipos = new Set(l.map(g => g.categoria)).size;
-    return cabecera() + totales([[casa === 'personal' ? 'Gastos personales' : casa ? 'Gastado en ' + PROP[casa] : 'Gastado en el mes', sumas(l, 'monto')]]) + aproximado(l) +
+    return cabecera() + totales([[casa === 'personal' ? 'Gastos personales' : casa ? 'Gastado en ' + PROP[casa] : 'Gastado en el mes', sumas(l, 'monto')]]) + aproximado(l) + cajaDebitos() +
       '<label class="foto-factura">📷 Foto de una factura (sacar o elegir)<input id="foto" type="file" accept="image/*" hidden></label>' +
       `<a class="boton-cat" href="#categorias"><b>Categorías</b><span>${tipos ? tipos + (tipos === 1 ? ' tipo de gasto' : ' tipos de gasto') + ' este mes' : 'No hay gastos este mes'}</span></a>` +
       '<div class="atajos"><a class="exportar" href="#buscar">Buscar</a><a class="exportar" href="#graficos">Gráficos</a><a class="exportar" href="#repetidos">Se repiten</a><button id="exportar" class="exportar">Excel</button></div>';
@@ -267,7 +267,7 @@ const VISTAS = {
     let i = 0;
     const estado = pendiente => `<span class="estado ${pendiente ? 'rojo' : 'verde'}" role="img" aria-label="${pendiente ? 'pendiente' : 'al día'}"></span>`;
     const tarjeta = (a, nombre, icono, color, pendiente) => `<a class="tarjeta" href="#${a}" style="--t:${color};--i:${i++}"><span class="icono">${ICONOS[icono]}</span><span class="nombre">${nombre}</span>${estado(pendiente)}</a>`;
-    return `<section class="hero"><p class="fecha">${esc(fechaHoy)}</p><p class="cambio" id="cambio">${cambioTexto()}</p><p class="saludo">${hora < 6 ? 'Buenas noches' : hora < 13 ? 'Buenos días' : hora < 20 ? 'Buenas tardes' : 'Buenas noches'}</p></section><div id="urgentes">${cajaUrgentes()}</div><div class="tarjetas">` +
+    return `<section class="hero"><p class="fecha">${esc(fechaHoy)}</p><p class="cambio" id="cambio">${cambioTexto()}</p><p class="saludo">${hora < 6 ? 'Buenas noches' : hora < 13 ? 'Buenos días' : hora < 20 ? 'Buenas tardes' : 'Buenas noches'}</p></section><div id="urgentes">${cajaUrgentes()}</div>${cajaDebitos()}<div class="tarjetas">` +
       `<a class="tarjeta ancha" href="#asistente" style="--t:var(--acento);--i:${i++}"><span class="icono">${ICONOS.charla}</span><span class="nombre">Asistente</span><span id="cuantos-mails" class="cuantos" hidden></span></a>` +
       `<a class="tarjeta ancha" href="#alimentacion" style="--t:var(--c-kcal);--i:${i++}"><span class="icono">${ICONOS.plato}</span><span class="nombre">Alimentación</span>${D.comidas ? estado(kcalDia(hoy()) > limiteKcal()) : ''}</a>` +
       `<a class="tarjeta ancha" href="#ejercicios" style="--t:var(--c-ej);--i:${i++}"><span class="icono">${ICONOS.pesa}</span><span class="nombre">Ejercicios</span></a>` +
@@ -671,6 +671,7 @@ const MAILS_PRUEBA = [
   { id: 'a1b2c3d4e5', de: 'Banco Inventado <avisos@banco.com>', asunto: 'Tu resumen de cuenta de diciembre', texto: 'Ya está disponible el resumen de tu tarjeta…', recibido: '' },
   { id: 'b2c3d4e5f6', de: 'Ana <ana@correo.com>', asunto: 'Cumple del sábado', texto: 'Hola! Te confirmo que es a las 20 en casa…', recibido: '' },
   { id: 'd4e5f6a7b8', de: 'Banco Santander <notificaciones@santander.com.uy>', asunto: 'Aviso: uso de tarjeta de débito', texto: 'Aviso de transacción Se realizó una transacción con tu tarjeta VISA terminada en 0000 Importe UYU 1.428,90 Establecimento INTERNET/Proyecto PAS Fecha y hora', recibido: '' },
+  { id: 'e5f6a7b8c9', de: 'Banco Santander <notificaciones@santander.com.uy>', asunto: 'Aviso: uso de tarjeta de débito', texto: 'Aviso de transacción Se realizó una transacción con tu tarjeta VISA terminada en 6567 Importe UYU 577,38 Establecimento Durazno/COMERCIO INVENTADO VIS3 Fecha y hora', recibido: '' },
   { id: 'c3d4e5f6a7', de: 'Mutualista Inventada <no-responder@mutual.com>', asunto: 'Recordatorio de consulta', texto: 'Le recordamos su consulta del martes 22 a las 10:30…', recibido: '' },
 ];
 const nombreMail = de => String(de || '').replace(/\s*<[^>]*>\s*$/, '').replace(/^"|"$/g, '') || String(de || '');
@@ -694,7 +695,7 @@ async function traerMails(espera = 20000) {
   if (Date.now() - mailsPedidos < espera) return pintarMails();
   mailsPedidos = Date.now();
   try {
-    mailsDatos = PRUEBA ? MAILS_PRUEBA.map((m, i) => ({ ...m, recibido: hoy() + ' ' + ['09:12', '11:40', '12:20', '13:05'][i] })) : (await pedirAsistente({}, 'mails')).mails || [];
+    mailsDatos = PRUEBA ? MAILS_PRUEBA.map((m, i) => ({ ...m, recibido: hoy() + ' ' + ['09:12', '11:40', '12:20', '12:45', '13:05'][i] })) : (await pedirAsistente({}, 'mails')).mails || [];
     mailsError = '';
   } catch (x) { mailsError = x.message || 'No pude mirar los mails.'; mailsPedidos = 0; }
   pintarMails();
@@ -708,12 +709,47 @@ function leerDebito(m) {
   if (!/@santander\.com\.uy>?\s*$/i.test(m.de || '') || !/uso de tarjeta de d[ée]bito/i.test(m.asunto || '')) return null;
   const x = /Importe\s+(UYU|USD)\s+([\d.]+,\d{2})/i.exec(m.texto || '');
   if (!x || !/^\d{4}-\d\d-\d\d \d\d:\d\d/.test(m.recibido || '')) return null;
-  return { id: m.id, moneda: x[1].toUpperCase(), monto: Number(x[2].replace(/\./g, '').replace(',', '.')), internet: /INTERNET\//i.test(m.texto), fecha: m.recibido.slice(0, 10), cuando: Date.parse(m.recibido.slice(0, 16).replace(' ', 'T') + ':00-03:00') };
+  return { id: m.id, moneda: x[1].toUpperCase(), monto: Number(x[2].replace(/\./g, '').replace(',', '.')), internet: /INTERNET\//i.test(m.texto), tarjeta: (/terminada en (\d{4})/i.exec(m.texto) || [])[1] || '',
+    comercio: ((/Establecimi?ento\s+(.+?)\s*(?:Fecha y hora|$)/i.exec(m.texto) || [])[1] || '').replace(/^[^/]*\//, '').replace(/\s*(VIS3|VIEI)$/, '').trim(), fecha: m.recibido.slice(0, 10), cuando: Date.parse(m.recibido.slice(0, 16).replace(' ', 'T') + ':00-03:00') };
 }
 const coincide = (d, f) => {
   const monto = Number(f.monto);
   return f.moneda === d.moneda && (Math.abs(monto - d.monto) < 0.01 || (d.internet && d.monto < monto && d.monto >= monto * 0.98));
 };
+// Los débitos de esta tarjeta que no son de una factura: la app pregunta qué fueron y los agrega a Gastos.
+const TARJETA_GASTOS = '6567';
+const cajaDebitos = () => {
+  const l = leerAjuste('debitos_preguntar', []);
+  return !l.length ? '' : `<h2>¿Qué fue este gasto? 💳</h2>` + l.slice().sort((a, b) => b.cuando - a.cuando).map(d =>
+    `<button class="fila" data-debito="${esc(d.id)}"><span>${esc(d.comercio || 'Tarjeta de débito')}<span class="sub">${esc(dia(d.fecha))} · tocá para decir qué fue</span></span><span>${esc(plata(d.monto, d.moneda))}</span></button>`).join('');
+};
+async function preguntaLista(id) {
+  D.ajustes = await db.sel('ajustes'); // por si mientras tanto entró otro
+  await ponerAjuste('debitos_preguntar', leerAjuste('debitos_preguntar', []).filter(x => x.id !== id));
+}
+function preguntarDebito(d) {
+  // Si ya compró ahí, se propone lo mismo que la otra vez. "Proyecto PAS" es la pasarela de pagos, no dice qué fue.
+  const antes = d.comercio && !/proyecto pas/i.test(d.comercio) ? D.gastos.filter(g => (g.detalle || '').toLowerCase().includes(d.comercio.toLowerCase())).sort((a, b) => b.fecha.localeCompare(a.fecha))[0] : null;
+  const posibles = D.facturas.filter(f => !f.pagada && f.estado !== 'descartada' && f.estado !== 'confirmar' && coincide(d, f)).slice(0, 3);
+  dialogo('¿Qué fue? · ' + plata(d.monto, d.moneda), `<p>${esc([d.comercio, dia(d.fecha), 'tarjeta ' + d.tarjeta].filter(Boolean).join(' · '))}</p>` +
+    desplegable('categoria', 'Categoría', D.gastos.map(g => g.categoria), CATEGORIAS) + campo('detalle', 'Detalle') + CASAS_GASTO,
+    [['Agregar a Gastos', async f => {
+      if (!f.categoria) throw new Error('Elegí qué fue.');
+      await db.ins('gastos', { fecha: d.fecha, monto: d.monto, moneda: d.moneda, categoria: elegido(f, 'categoria').toLowerCase(), detalle: f.detalle || null, propiedad: f.propiedad || null });
+      await preguntaLista(d.id);
+    }, 'si'],
+    ...posibles.map(x => ['Es la factura de ' + esc(x.empresa) + ' de ' + plata(x.monto, x.moneda), async () => {
+      await db.ins('gastos', { id: x.id, fecha: d.fecha, monto: d.monto, moneda: d.moneda, categoria: x.empresa.toLowerCase(), detalle: `factura de ${plata(x.monto, x.moneda)} pagada con débito`, propiedad: x.propiedad || null });
+      await db.upd('facturas', x.id, { pagada: true });
+      await preguntaLista(d.id);
+    }]),
+    ['No es un gasto', () => preguntaLista(d.id)]]);
+  const sel = dlg.querySelector('[name="categoria"]');
+  sel.insertAdjacentHTML('afterbegin', '<option value="">Elegí…</option>'); sel.value = '';
+  if (antes) poner({ categoria: antes.categoria, propiedad: antes.propiedad });
+  dlg.querySelector('[name="detalle"]').value = /proyecto pas/i.test(d.comercio) ? '' : d.comercio;
+}
+main.addEventListener('click', e => { const b = e.target.closest('[data-debito]'); if (b) preguntarDebito(leerAjuste('debitos_preguntar', []).find(x => x.id === b.dataset.debito)); });
 function pagarConDebitos() {
   pagandoDebitos ||= (async () => {
     if (!D.ajustes || !D.facturas) return;
@@ -727,7 +763,17 @@ function pagarConDebitos() {
       const yaMarcada = suyas.some(f => f.pagada && D.gastos.some(g => g.id === f.id && cerca(g) && !/pagada con débito/.test(g.detalle || '')));
       const pend = suyas.filter(f => !f.pagada), exactas = pend.filter(f => Math.abs(Number(f.monto) - d.monto) < 0.01);
       const f = exactas.length === 1 ? exactas[0] : pend.length === 1 ? pend[0] : null;
-      if (!yaMarcada && !f) continue; // ninguna o más de una posible: la marca él
+      if (!yaMarcada && !f) { // ninguna o más de una posible: si es de su tarjeta, se le pregunta qué fue
+        if (d.tarjeta !== TARJETA_GASTOS) continue;
+        // Si ya lo había cargado (a mano, por foto o por Telegram), no hace falta preguntar.
+        const estaba = D.gastos.some(g => g.moneda === d.moneda && cerca(g) && Math.abs(Number(g.monto) - d.monto) < 0.01);
+        if (!estaba) await ponerAjuste('debitos_preguntar', [...leerAjuste('debitos_preguntar', []).filter(x => x.id !== d.id), d].slice(-100));
+        usados.push(d.id);
+        await ponerAjuste('debitos_usados', usados.slice(-300));
+        D.ajustes = await db.sel('ajustes');
+        if (!estaba) hizo = true;
+        continue;
+      }
       // Primero se anota el débito como usado: si después pone "No está pagada", no se vuelve a marcar sola.
       usados.push(d.id);
       await ponerAjuste('debitos_usados', usados.slice(-300));
@@ -2163,7 +2209,7 @@ async function pintar() {
   if (tab === 'dolar') traerHistoria();
   if (tab === 'agenda') traerAgenda();
   if (tab === 'asistente') traerMails();
-  if (tab === 'facturas') traerMails(60_000);
+  if (tab === 'facturas' || tab === 'gastos') traerMails(60_000);
   const campoVisto = tab === 'clima_campo' && camposClima().find(x => x.id === campoSel);
   if (campoVisto) traerPronostico(campoVisto);
   if (tab === 'clima') camposClima().forEach(traerPronostico);
