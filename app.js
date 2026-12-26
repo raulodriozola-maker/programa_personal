@@ -190,14 +190,13 @@ function dona(entradas, moneda) {
   return `<div class="grafico"><small>${moneda === 'USD' ? 'Dólares' : 'Pesos'}</small><div class="dona"><svg viewBox="0 0 120 120" role="img" aria-label="Reparto del mes en ${moneda === 'USD' ? 'dólares' : 'pesos'}: ${esc(resumen)}">${trozos}</svg><ul>${leyenda}</ul></div></div>`;
 }
 
-// Referencia: pesos + dólares al dólar del BCU. Solo se muestra; los gastos siguen en su moneda.
+// Referencia: pesos + dólares al promedio del BROU. Solo se muestra; los gastos siguen en su moneda.
 function aproximado(l) {
-  let c = null;
-  try { c = JSON.parse(localStorage.getItem('cambio')); } catch { /* sin dato */ }
+  const c = cambioGuardado();
   const usd = l.filter(g => g.moneda === 'USD').reduce((t, g) => t + Number(g.monto), 0);
   if (!c || !c.valor || !usd) return '';
   const uyu = l.filter(g => g.moneda === 'UYU').reduce((t, g) => t + Number(g.monto), 0);
-  return `<p class="sub aprox">≈ <b>${esc(plata(Math.round(uyu + usd * c.valor), 'UYU'))}</b> en total, contando los dólares a $ ${c.valor.toLocaleString('es-UY', { maximumFractionDigits: 2 })} (BCU)</p>`;
+  return `<p class="sub aprox">≈ <b>${esc(plata(Math.round(uyu + usd * c.valor), 'UYU'))}</b> en total, contando los dólares a $ ${c.valor.toLocaleString('es-UY', { maximumFractionDigits: 2 })} (${c.brou ? 'promedio BROU' : 'BCU'})</p>`;
 }
 const gastosDelMes = () => D.gastos.filter(g => g.fecha.startsWith(mes) && esDe(g)).sort((a, b) => b.fecha.localeCompare(a.fecha));
 const nombreMes = m => MESES[Number(m.slice(5)) - 1] + ' ' + m.slice(0, 4);
@@ -568,29 +567,42 @@ async function avisosMails(que, boton) {
   await pintarAvisosMails();
 }
 
-// Dólar del BCU (interbancario, cierre del último día hábil), de datosUruguay (CC BY 4.0). Se pide una vez por día y queda guardado.
+// Dólar del BROU (promedio entre compra y venta), de datosUruguay (CC BY 4.0). Cambia durante el día: se vuelve a pedir si pasaron 10 minutos.
+// El BROU no tiene historia en esa fuente: el gráfico sigue con el BCU (interbancario, cierre del último día hábil).
+const FUENTE_BROU = 'https://datosuruguay.com/api/v1/exchange-rates/usd/quote';
 const FUENTE_CAMBIO = 'https://datosuruguay.com/api/v1/exchange-rates/usd';
-function cambioTexto() {
-  let c = null;
-  try { c = JSON.parse(localStorage.getItem('cambio')); } catch { /* sin dato */ }
-  if (!c || !c.valor) return '';
-  return `Dólar BCU <b>$ ${c.valor.toLocaleString('es-UY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b> · ${esc(dia(c.fecha).slice(0, 5))}`;
+// El último del BROU; si nunca se pudo traer, el del BCU que haya quedado guardado.
+function cambioGuardado() {
+  for (const clave of ['cambio_brou', 'cambio']) {
+    try { const c = JSON.parse(localStorage.getItem(clave)); if (c?.valor) return { ...c, brou: clave === 'cambio_brou' }; } catch { /* sin dato */ }
+  }
+  return null;
 }
-async function traerCambio() {
+function cambioTexto() {
+  const c = cambioGuardado();
+  if (!c) return '';
+  return `Dólar ${c.brou ? 'BROU' : 'BCU'} <b>$ ${c.valor.toLocaleString('es-UY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b> · ${esc(dia(c.fecha).slice(0, 5))}`;
+}
+// Devuelve true si quedó al día. Con "a mano" (botón Actualizar) la pide siempre.
+async function traerCambio(aMano = false) {
+  let bien = true;
   try {
-    const c = JSON.parse(localStorage.getItem('cambio') || 'null');
-    if (!c || c.visto !== hoy()) {
-      const r = await fetch(FUENTE_CAMBIO);
+    const c = cambioGuardado();
+    if (aMano || !c?.brou || !(Date.now() - c.visto < 600_000)) {
+      const r = await fetch(FUENTE_BROU, { cache: 'no-store' });
       if (!r.ok) throw new Error('sin cambio');
-      const x = (await r.json()).data[0];
-      localStorage.setItem('cambio', JSON.stringify({ visto: hoy(), fecha: x.date, valor: Number(x.value) }));
+      const x = (await r.json()).data, compra = Number(x.buy), venta = Number(x.sell);
+      if (!(compra > 0 && venta > 0)) throw new Error('sin cambio');
+      const fecha = new Date(x.as_of).toLocaleDateString('sv-SE', { timeZone: 'America/Montevideo' });
+      localStorage.setItem('cambio_brou', JSON.stringify({ visto: Date.now(), fecha, compra, venta, valor: (compra + venta) / 2 }));
     }
-  } catch { /* se queda con el último guardado, o sin nada */ }
+  } catch { bien = false; /* se queda con el último guardado, o sin nada */ }
   const el = $('#cambio');
   if (el) el.innerHTML = cambioTexto();
+  return bien;
 }
 
-// ---------- Dólar: cotización del BCU y cómo se movió en la última semana, el último mes o el último año ----------
+// ---------- Dólar: el BROU de hoy y cómo se movió el del BCU en la última semana, el último mes o el último año ----------
 let rango = 'mes', puntos = [], avisoDolar = '';
 const ACTUALIZAR = '<button type="button" id="actualizar-dolar" class="exportar">↻ Actualizar</button>';
 const DIAS_RANGO = { semana: 7, mes: 30, anio: 365 };
@@ -600,7 +612,11 @@ function historiaDolar() {
 }
 // Con "a mano" (botón Actualizar) la vuelve a pedir aunque ya la haya traído hoy.
 async function traerHistoria(aMano = false) {
-  if (!aMano && historiaDolar()?.visto === hoy()) return;
+  const antes = localStorage.getItem('cambio_brou'), brouBien = await traerCambio(aMano);
+  if (!aMano && historiaDolar()?.visto === hoy()) {
+    if (tab === 'dolar' && localStorage.getItem('cambio_brou') !== antes) pintar().catch(fallo);
+    return;
+  }
   try {
     const r = await fetch(FUENTE_CAMBIO + '?limit=400', { cache: 'no-store' }); // unos 400 días hábiles: alcanza para el año
     if (!r.ok) throw new Error('sin historia');
@@ -608,14 +624,14 @@ async function traerHistoria(aMano = false) {
     if (!datos.length) throw new Error('sin historia');
     localStorage.setItem('dolar_hist', JSON.stringify({ visto: hoy(), datos }));
     const [fecha, valor] = datos.at(-1);
-    localStorage.setItem('cambio', JSON.stringify({ visto: hoy(), fecha, valor })); // el de la pantalla de inicio
-    if (aMano) avisoDolar = 'Actualizado. El último dato del Banco Central es del ' + dia(fecha) + '.';
+    localStorage.setItem('cambio', JSON.stringify({ visto: hoy(), fecha, valor })); // respaldo si no se puede traer el del BROU
+    if (aMano) avisoDolar = (brouBien ? 'Actualizado.' : 'No se pudo actualizar el BROU; queda el último guardado.') + ' El último dato del Banco Central es del ' + dia(fecha) + '.';
   } catch {
     if (!aMano) {
       if (!historiaDolar() && $('#dolar-espera')) $('#dolar-espera').textContent = 'No se pudo traer el dólar. Revisá la conexión y tocá Actualizar.';
       return;
     }
-    avisoDolar = 'No se pudo actualizar. Revisá la conexión y probá de nuevo.';
+    avisoDolar = brouBien ? 'Se actualizó el BROU, pero no el historial del Banco Central.' : 'No se pudo actualizar. Revisá la conexión y probá de nuevo.';
   }
   if (tab === 'dolar') pintar().catch(fallo);
 }
@@ -655,11 +671,14 @@ function vistaDolar() {
   const l = tramoDolar(h.datos), [fecha, valor] = l.at(-1), cambio = valor - l[0][1], pct = cambio / l[0][1] * 100;
   const signo = cambio > 0.004 ? '▲ subió ' : cambio < -0.004 ? '▼ bajó ' : 'sin cambios ';
   const valores = l.map(x => x[1]), periodo = { semana: 'la última semana', mes: 'el último mes', anio: 'el último año' }[rango];
-  return `<div class="resumen dolar-hoy"><p class="falta"><span>Dólar BCU al ${dia(fecha)}</span><b>${pesos(valor)}</b></p>` +
+  const c = cambioGuardado();
+  return (c?.brou ? `<div class="resumen dolar-hoy"><p class="falta"><span>Promedio BROU al ${dia(c.fecha)}</span><b>${pesos(c.valor)}</b></p>` +
+    `<p><span>Compra</span><span>${pesos(c.compra)}</span></p><p><span>Venta</span><span>${pesos(c.venta)}</span></p></div>` : '') +
+    `<div class="resumen"><p><span>Dólar BCU al ${dia(fecha)}</span><b>${pesos(valor)}</b></p>` +
     `<p><span>En ${periodo}</span><span>${signo}${Math.abs(cambio) > 0.004 ? pesos(Math.abs(cambio)) + ' (' + Math.abs(pct).toFixed(1).replace('.', ',') + ' %)' : ''}</span></p></div>` +
     ACTUALIZAR + (avisoDolar ? `<p class="sub d-lectura" role="status">${esc(avisoDolar)}</p>` : '') + rangos + graficoDolar(l) +
     `<div class="resumen"><p><span>Más alto</span><span>${pesos(Math.max(...valores))}</span></p><p><span>Más bajo</span><span>${pesos(Math.min(...valores))}</span></p></div>` +
-    '<p class="sub nota">Cotización interbancaria del Banco Central (no es el precio de las casas de cambio). <a href="https://datosuruguay.com/dolar" target="_blank" rel="noopener">Datos de datosUruguay.com</a></p>';
+    '<p class="sub nota">Arriba, el promedio entre compra y venta del BROU. El gráfico y los máximos y mínimos son del Banco Central (interbancario), porque del BROU no hay historial. <a href="https://datosuruguay.com/dolar" target="_blank" rel="noopener">Datos de datosUruguay.com</a></p>';
 }
 
 // ---------- Asistente: se le escribe como a una persona; anota y contesta con lo que hay cargado ----------
