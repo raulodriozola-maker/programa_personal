@@ -1506,12 +1506,14 @@ function diasDeTodos(cs, desde, hasta) {
   const fs = Object.keys(dias).sort().reverse();
   return desplegableDias('clima-dias', fs.length, fs.map(f => `<div class="dia-lluvia"><b>${esc(diaLargo(f))}</b>` + cs.filter(c => dias[f][c.id]).map(c => { const d = dias[f][c.id]; return `<button class="fila" data-campo="${esc(c.id)}"><span>${esc(c.nombre)}</span><span>${[d.v != null ? mmTxt(d.v) : '', d.au != null ? `<small>${conInumet(c) ? 'Atlántida' : 'Jefatura'}</small> ${mmTxt(d.au)}` : ''].filter(Boolean).join(' · ')}</span></button>`; }).join('') + '</div>').join(''));
 }
+// Dos formas de cargar la foto del pluviómetro: sacarla en el momento (abre la cámara) o elegir una de la galería (la que pasaron por WhatsApp)
+const botonesFotoLluvia = () => `<label class="forma-gasto" style="--t:var(--c-ing)"><span>📷</span><b>Sacar foto del medidor</b><small>El asistente lee los milímetros</small><input class="foto-lluvia" type="file" accept="image/*" capture="environment" hidden></label>` +
+  `<label class="forma-gasto" style="--t:var(--c-clima)"><span>🖼️</span><b>Elegir una foto que me pasaron</b><small>De la galería: guardala antes desde WhatsApp</small><input class="foto-lluvia" type="file" accept="image/*" hidden></label>`;
 function vistaClima() {
   if (!D.ajustes) return faltaBase;
   const cs = camposClima(), conMedidor = cs.some(c => !soloAuto(c)), h = hoy(), semana = sumarDias(h, -6), mesIni = h.slice(0, 7) + '-01';
   const delMes = cs.map(c => [c, soloAuto(c) ? autoEntre(c.id, mesIni, h) : mmEntre(c.id, mesIni, h)]), mayor = Math.max(1, ...delMes.map(x => x[1] || 0));
-  const cargar = conMedidor ? `<label class="forma-gasto" style="--t:var(--c-ing)"><span>📷</span><b>Foto del medidor</b><small>Sacale una foto al pluviómetro y el asistente lee los milímetros</small><input id="foto-lluvia" type="file" accept="image/*" capture="environment" hidden></label>` +
-    '' : '';
+  const cargar = conMedidor ? botonesFotoLluvia() : '';
   // recuadros: hoy, la medición manual y la Jefatura del período elegido arriba (Semana = últimos 7 días, Mes = este mes)
   const desdeT = tiraPeriodo === 'hoy' ? h : tiraPeriodo === 'mes' ? mesIni : tiraPeriodo === 'anio' ? hace12Meses() : semana;
   const filtro = cs.length ? `<div class="seg seg4 filtro-tiras">${[['hoy', 'Hoy'], ['semana', 'Semana'], ['mes', 'Mes'], ['anio', 'Año']].map(([v, t]) => `<label><input type="radio" name="tira-periodo" value="${v}"${tiraPeriodo === v ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>` : '';
@@ -1523,7 +1525,7 @@ function vistaClima() {
   // primero los campos, debajo la lluvia del mes, y lo de cargar y agregar en un desplegable (pedido del usuario)
   if (!cs.length) return '<p class="vacio">Todavía no tenés campos. Agregá el primero con «Campo nuevo».</p>' + nuevo;
   const k = 'clima-cargar';
-  const anotar = conMedidor ? '<button class="forma-gasto" id="lluvia-mano" style="--t:var(--c-debo)"><span>✍️</span><b>Anotar lluvia</b><small>Fecha y milímetros</small></button>' : '';
+  const anotar = conMedidor ? '<button class="forma-gasto" id="lluvia-mano" style="--t:var(--c-debo)"><span>✍️</span><b>Anotar lluvia</b><small>Con foto del medidor o a mano</small></button>' : '';
   return pestañas + anotar + '<h2>Mis campos</h2>' + filtro + diasDeTodos(cs, desdeT, h) + tiras +
     (cs.length > 1 ? `<h2>Lluvia de ${nombreMes(h.slice(0, 7))} por campo</h2>` + delMes.map(([c, v]) => `<button class="fila cat" data-campo="${esc(c.id)}"><span>${esc(c.nombre)}${soloAuto(c) ? ` <small>(${conInumet(c) ? 'Atlántida, Inumet' : 'Jefatura'})</small>` : ' <small>(medición manual)</small>'}<i class="barra"><b style="width:${Math.max(3, Math.round((v || 0) / mayor * 100))}%"></b></i></span><span>${v == null ? 'sin dato' : mmTxt(v)}</span></button>`).join('') : '') +
     `<details class="hist-dia guardados clima-cargar" data-abre="${k}"${abiertos.has(k) ? ' open' : ''}><summary><b>${cargar ? 'Foto del medidor y campos nuevos' : 'Agregar campos'}</b><small>${cargar ? 'Foto del medidor o campo nuevo' : 'Campo nuevo'}</small></summary><div class="dentro">${cargar + nuevo}</div></details>`;
@@ -1602,7 +1604,7 @@ function formLluvia(x, campoId, previo) {
   const cs = camposClima().filter(c => !soloAuto(c));
   if (!cs.length) return formCampo();
   if (!cs.some(c => c.id === campoId)) campoId = null;
-  dialogo(x ? 'Editar lluvia' : previo ? 'Revisá y guardá' : 'Cargar lluvia', (previo?.nota ? `<p class="sub">${esc(previo.nota)}</p>` : '') +
+  dialogo(x ? 'Editar lluvia' : previo ? 'Revisá y guardá' : 'Cargar lluvia', (previo?.nota ? `<p class="sub">${esc(previo.nota)}</p>` : '') + (x || previo ? '' : botonesFotoLluvia() + '<p class="sub">O cargala a mano:</p>') +
     lista('campo', 'Campo', cs.map(c => [c.id, c.nombre])) + campo('fecha', 'Día', `type="date" max="${hoy()}" required`) +
     campo('mm', 'Milímetros', 'type="number" step="0.1" min="0" max="500" inputmode="decimal" required') + campo('nota', 'Nota (opcional)', 'maxlength="100" placeholder="Ej.: con granizo"'),
     [['Guardar', f => {
@@ -1614,7 +1616,8 @@ function formLluvia(x, campoId, previo) {
   poner(x ? { campo: x.campo, fecha: x.fecha, mm: x.mm, nota: x.nota || '' } : { campo: campoId || cs[0].id, fecha: previo?.fecha || hoy(), mm: previo?.mm ?? '', nota: '' });
 }
 // Foto del pluviómetro: el asistente lee los milímetros (y la fecha si se ve). La foto no se guarda.
-async function lluviaDesdeFoto(archivo) {
+// puesto: el campo, el día y la nota que ya estaban elegidos en «Cargar lluvia», para no perderlos
+async function lluviaDesdeFoto(archivo, puesto = {}) {
   dialogo('Leyendo el medidor…', '<p>Un momento, estoy mirando la foto.</p>', []);
   let r;
   try {
@@ -1631,7 +1634,8 @@ async function lluviaDesdeFoto(archivo) {
     return dialogo('No se pudo leer', `<p class="alerta">${esc(e.message || 'Probá de nuevo.')}</p><p>Podés cargarla a mano.</p>`, []);
   }
   dlg.close();
-  formLluvia(null, tab === 'clima_campo' ? campoSel : null, { mm: r.mm, fecha: r.fecha, origen: 'foto', nota: 'Lo leí de la foto. Elegí el campo y revisá los milímetros antes de guardar.' + (r.nota ? ' ' + r.nota : '') });
+  formLluvia(null, puesto.campo || (tab === 'clima_campo' ? campoSel : null), { mm: r.mm, fecha: puesto.fecha && puesto.fecha !== hoy() ? puesto.fecha : r.fecha, origen: 'foto', nota: 'Lo leí de la foto. Revisá el campo, el día y los milímetros antes de guardar.' + (r.nota ? ' ' + r.nota : '') });
+  if (puesto.nota) dlg.querySelector('[name=nota]').value = puesto.nota;
 }
 main.addEventListener('click', e => {
   const cp = e.target.closest('[data-campo]'); if (cp) { campoSel = cp.dataset.campo; location.hash = 'clima_campo'; return; }
@@ -1648,8 +1652,15 @@ main.addEventListener('change', e => {
   if (e.target.name === 'pron-campo') { pronCampo = e.target.value; pintarClima(); }
   if (e.target.name === 'periodo-clima') { periodoClima = e.target.value; pintarClima(); }
   if (e.target.id === 'mes-clima' && e.target.value) { mesClima = e.target.value; pintarClima(); }
-  if (e.target.id === 'foto-lluvia' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; lluviaDesdeFoto(f).catch(fallo); }
 });
+const alElegirFotoLluvia = e => {
+  if (!e.target.classList.contains('foto-lluvia') || !e.target.files[0]) return;
+  const f = e.target.files[0], puesto = e.target.form ? Object.fromEntries(new FormData(e.target.form)) : {};
+  e.target.value = ''; if (dlg.open) dlg.close();
+  lluviaDesdeFoto(f, puesto).catch(fallo);
+};
+main.addEventListener('change', alElegirFotoLluvia);
+dlg.addEventListener('change', alElegirFotoLluvia);
 dlg.addEventListener('click', e => {
   const b = e.target.closest('#ubicacion-aqui'); if (!b) return;
   if (!navigator.geolocation) { b.textContent = 'Este teléfono no da la ubicación'; return; }
