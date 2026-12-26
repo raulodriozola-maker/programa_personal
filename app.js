@@ -301,7 +301,8 @@ const VISTAS = {
       `<div class="forma-gasto" style="--t:var(--acento)"><span>💬</span><b>Contáselo al asistente</b><small>Escribilo o tocá 🎤 y decilo</small>` +
       cajaHablar('gasto', 'Ej.: gasté 350 en la panadería', 'Qué gastaste') + '</div>' +
       `<a class="forma-gasto" href="#facturas" style="--t:var(--c-fact)"><span>📧</span><b>Solas por mail</b><small>UTE, Antel, OSE… entran en Facturas; al pagarlas pasan a Gastos${pendientes ? ' · ' + pendientes + ' sin pagar' : ''}</small></a>` +
-      `<button class="forma-gasto" id="gasto-mano" style="--t:var(--c-debo)"><span>✍️</span><b>Cargarlo a mano</b><small>Monto, categoría y fecha</small></button>`;
+      `<button class="forma-gasto" id="gasto-mano" style="--t:var(--c-debo)"><span>✍️</span><b>Cargarlo a mano</b><small>Monto, categoría y fecha</small></button>` +
+      `<button class="forma-gasto" id="gasto-lista" style="--t:var(--c-me)"><span>📋</span><b>Pegar una lista</b><small>Varios gastos juntos, como el resumen de Prex</small></button>`;
   },  avisos() {
     const { atender, novedades } = datosAvisos();
     localStorage.setItem('avisos_visto', Date.now()); // lo que se ve ahora ya no cuenta como novedad la próxima vez
@@ -2324,6 +2325,33 @@ const achicarFoto = async archivo => {
   const blob = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', 0.82));
   return new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = ko; r.readAsDataURL(blob); });
 };
+// Varios gastos juntos, uno por renglón: fecha; categoría; monto; detalle (y USD al final si es en dólares).
+function leerListaGastos(texto) {
+  return String(texto).split(/\n+/).map(x => x.trim()).filter(Boolean).map((renglon, i) => {
+    const [f = '', categoria = '', m = '', detalle = '', mon = ''] = renglon.split(';').map(x => x.trim());
+    const d = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(f), fecha = d ? `${d[3]}-${d[2].padStart(2, '0')}-${d[1].padStart(2, '0')}` : f;
+    const monto = /^\d{1,3}(\.\d{3})*(,\d{1,2})?$|^\d+(,\d{1,2})?$/.test(m) ? Number(m.replace(/\./g, '').replace(',', '.')) : NaN;
+    if (!/^\d{4}-\d\d-\d\d$/.test(fecha) || isNaN(Date.parse(fecha)) || !categoria || !(monto > 0)) throw new Error(`No entendí el renglón ${i + 1}: ${renglon.slice(0, 60)}`);
+    return { fecha, categoria: categoria.toLowerCase(), monto, detalle: detalle || null, moneda: /^usd$/i.test(mon) ? 'USD' : 'UYU' };
+  });
+}
+// Los renglones de Prex son totales del mes: si ese mes ya estaba cargado, se corrige el importe en vez de sumarlo otra vez.
+const yaDePrex = g => /^prex /i.test(g.detalle || '') ? D.gastos.find(x => (x.detalle || '').toLowerCase() === g.detalle.toLowerCase() && x.fecha.slice(0, 7) === g.fecha.slice(0, 7) && x.moneda === g.moneda) : null;
+function pegarLista() {
+  dialogo('Pegar una lista de gastos', '<p class="sub">Pegá la lista acá. Antes de guardar te muestro qué se va a cargar.</p><label>Lista<textarea name="lista" rows="7" required></textarea></label>',
+    [['Ver', f => { revisarLista(leerListaGastos(f.lista)); return false; }, 'si']]);
+}
+function revisarLista(l) {
+  if (!l.length) throw new Error('La lista está vacía.');
+  const meses = [...new Set(l.map(g => g.fecha.slice(0, 7)))].sort();
+  dialogo(`¿Cargo ${l.length === 1 ? 'este gasto' : 'estos ' + l.length + ' gastos'}?`, meses.map(m => {
+    const del = l.filter(g => g.fecha.startsWith(m)), tot = ['UYU', 'USD'].filter(x => del.some(g => g.moneda === x)).map(x => plata(del.filter(g => g.moneda === x).reduce((t, g) => t + Math.round(g.monto * 100), 0) / 100, x)).join(' · ');
+    return `<div class="resumen">` + del.map(g => `<p><span>${esc(g.categoria)}<span class="sub">${esc(g.detalle || dia(g.fecha))}${yaDePrex(g) ? ' · ya estaba, se actualiza' : ''}</span></span><span>${esc(plata(g.monto, g.moneda))}</span></p>`).join('') + `<p class="falta"><span>${esc(m.split('-').reverse().join('/'))}</span><b>${esc(tot)}</b></p></div>`;
+  }).join(''), [['Guardar', async () => {
+    for (const g of l) { const ya = yaDePrex(g); ya ? await db.upd('gastos', ya.id, { monto: g.monto, fecha: g.fecha }) : await db.ins('gastos', { ...g, propiedad: null }); }
+  }, 'si']]);
+}
+main.addEventListener('click', e => { if (e.target.closest('#gasto-lista')) pegarLista(); });
 async function gastoDesdeFoto(archivo) {
   if (PRUEBA) return alert('En el modo de prueba no se leen fotos.');
   dialogo('Leyendo la factura…', '<p>Un momento, estoy mirando la foto.</p>', []);
