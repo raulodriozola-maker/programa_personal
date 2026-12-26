@@ -272,11 +272,11 @@ const VISTAS = {
       // Mi economía junta Gastos, Me deben, Debo yo, Facturas y Dólar: se pone en rojo si algo de adentro está pendiente
       `<a class="tarjeta ancha" href="#economia" style="--t:var(--c-gastos);--i:${i++}"><span class="icono">${ICONOS.billetera}</span><span class="nombre">Mi economía</span>${estado(vencida || abiertos('me_deben').length > 0 || abiertos('debo').length > 0)}</a>` +
       `<a class="tarjeta ancha" href="#noticias" style="--t:var(--c-noticias);--i:${i++}"><span class="icono">${ICONOS.diario}</span><span class="nombre">Noticias</span></a>` +
+      `<a class="tarjeta ancha" href="#avisos" style="--t:${atrasado ? 'var(--alerta)' : 'var(--ok)'};--i:${i++}"><span class="icono">${hayAvisos ? ICONOS.campana : ICONOS.ok}</span><span class="nombre">Avisos</span>${estado(atrasado)}</a>` +
       `<a class="tarjeta ancha" href="#ejercicios" style="--t:var(--c-ej);--i:${i++}"><span class="icono">${ICONOS.pesa}</span><span class="nombre">Ejercicios</span></a>` +
       `<a class="tarjeta ancha" href="#alimentacion" style="--t:var(--c-kcal);--i:${i++}"><span class="icono">${ICONOS.plato}</span><span class="nombre">Alimentación</span>${D.comidas ? estado(kcalDia(hoy()) > limiteKcal()) : ''}</a>` +
-      `<a class="tarjeta ancha" href="#avisos" style="--t:${atrasado ? 'var(--alerta)' : 'var(--ok)'};--i:${i++}"><span class="icono">${hayAvisos ? ICONOS.campana : ICONOS.ok}</span><span class="nombre">Avisos</span>${estado(atrasado)}</a>` +
-      `<a class="tarjeta ancha" href="#salud" style="--t:var(--c-salud);--i:${i++}"><span class="icono">${ICONOS.corazon}</span><span class="nombre">Salud</span>${D.ajustes ? estado(ultimosConAviso().length > 0 || itemsSalud('citas').some(x => x.fecha >= hoy() && x.fecha <= sumarDias(hoy(), 1))) : ''}</a>` +
       `<a class="tarjeta ancha" href="#clima" style="--t:var(--c-clima);--i:${i++}"><span class="icono">${ICONOS.nube}</span><span class="nombre">Clima</span></a>` +
+      `<a class="tarjeta ancha" href="#salud" style="--t:var(--c-salud);--i:${i++}"><span class="icono">${ICONOS.corazon}</span><span class="nombre">Salud</span>${D.ajustes ? estado(ultimosConAviso().length > 0 || itemsSalud('citas').some(x => x.fecha >= hoy() && x.fecha <= sumarDias(hoy(), 1))) : ''}</a>` +
       '</div><div id="avisos-mails" class="avisos-mails"></div>';
   },
   economia() {
@@ -441,6 +441,21 @@ function anotarPago(que) {
     $('#queda').innerHTML = monto > 0 && monto <= falta(m) ? `<div class="resumen"><p class="falta"><span>Queda</span><b>${plata(falta(m) - monto, m)}</b></p></div>` : '';
   });
 }
+// Todas las entregas, de todas las personas, la más nueva arriba. Una entrega que cubrió varios préstamos se guarda en partes: acá se muestra junta.
+function historialEntregas(sentido) {
+  const juntas = [];
+  for (const x of [...D.pagos].sort((a, b) => String(a.creado || '').localeCompare(String(b.creado || '')))) {
+    const p = D.prestamos.find(y => y.id === x.prestamo_id);
+    if (!p || p.sentido !== sentido) continue;
+    const creado = Date.parse(x.creado) || 0;
+    const otra = creado && juntas.find(j => j.persona === p.persona_id && j.moneda === p.moneda && j.fecha === x.fecha && !j.prestamos.includes(p.id) && Math.abs(creado - j.creado) < 5000);
+    if (otra) { otra.monto += Number(x.monto); otra.creado = creado; otra.prestamos.push(p.id); }
+    else juntas.push({ persona: p.persona_id, moneda: p.moneda, fecha: x.fecha, monto: Number(x.monto), creado, prestamos: [p.id] });
+  }
+  const k = 'entregas-' + sentido, l = juntas.sort((a, b) => b.fecha.localeCompare(a.fecha) || b.creado - a.creado);
+  return `<details class="historial" data-abre="${k}"${abiertos.has(k) ? ' open' : ''}><summary>Historial <span>${!l.length ? 'sin entregas' : l.length === 1 ? '1 entrega' : l.length + ' entregas'}</span></summary>` +
+    (l.length ? l.map(j => fila('nombre:' + j.persona, persona(j.persona).nombre, (sentido === 'debo' ? 'Le entregaste' : 'Te entregó') + ' · ' + dia(j.fecha), plata(Math.round(j.monto * 100) / 100, j.moneda), '', 'pagada')).join('') : '<p class="vacio">Todavía no hay entregas anotadas.</p>') + '</details>';
+}
 function vistaPrestamos(sentido) {
   const abierta = D.personas.find(x => x.id === verPersona);
   if (abierta) return cuenta(sentido, abierta);
@@ -459,6 +474,7 @@ function vistaPrestamos(sentido) {
   const no = sentido === 'me_deben' ? D.personas.filter(p => p.no_prestar) : [];
   return totales([[PANTALLAS[sentido], sumas(pendientes.flatMap(x => x.abiertos), 'saldo')]]) +
     (pendientes.length ? '<h2>Pendientes</h2>' + pendientes.map(linea).join('') : '<p class="vacio">No hay nada pendiente.</p>') +
+    historialEntregas(sentido) +
     (alDia.length ? '<h2>Saldados</h2>' + alDia.map(linea).join('') : '') +
     (no.length ? '<h2>No prestarles ⛔</h2>' + no.map(p => fila('persona:' + p.id, p.nombre, p.motivo || '', 'Quitar')).join('') : '');
 }
