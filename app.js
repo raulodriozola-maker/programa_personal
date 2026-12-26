@@ -269,14 +269,14 @@ const VISTAS = {
     const tarjeta = (a, nombre, icono, color, pendiente) => `<a class="tarjeta" href="#${a}" style="--t:${color};--i:${i++}"><span class="icono">${ICONOS[icono]}</span><span class="nombre">${nombre}</span>${estado(pendiente)}</a>`;
     return `<section class="hero"><p class="fecha">${esc(fechaHoy)}</p><p class="cambio" id="cambio">${cambioTexto()}</p><p class="saludo">${hora < 6 ? 'Buenas noches' : hora < 13 ? 'Buenos días' : hora < 20 ? 'Buenas tardes' : 'Buenas noches'}</p></section><div id="urgentes">${cajaUrgentes()}</div>${cajaDebitos()}<div class="tarjetas">` +
       `<a class="tarjeta ancha" href="#asistente" style="--t:var(--acento);--i:${i++}"><span class="icono">${ICONOS.charla}</span><span class="nombre">Asistente</span><span id="cuantos-mails" class="cuantos" hidden></span></a>` +
-      `<a class="tarjeta ancha" href="#alimentacion" style="--t:var(--c-kcal);--i:${i++}"><span class="icono">${ICONOS.plato}</span><span class="nombre">Alimentación</span>${D.comidas ? estado(kcalDia(hoy()) > limiteKcal()) : ''}</a>` +
-      `<a class="tarjeta ancha" href="#ejercicios" style="--t:var(--c-ej);--i:${i++}"><span class="icono">${ICONOS.pesa}</span><span class="nombre">Ejercicios</span></a>` +
-      `<a class="tarjeta ancha" href="#salud" style="--t:var(--c-salud);--i:${i++}"><span class="icono">${ICONOS.corazon}</span><span class="nombre">Salud</span>${D.ajustes ? estado(ultimosConAviso().length > 0 || itemsSalud('citas').some(x => x.fecha >= hoy() && x.fecha <= sumarDias(hoy(), 1))) : ''}</a>` +
-      `<a class="tarjeta ancha" href="#clima" style="--t:var(--c-clima);--i:${i++}"><span class="icono">${ICONOS.nube}</span><span class="nombre">Clima</span></a>` +
-      `<a class="tarjeta ancha" href="#noticias" style="--t:var(--c-noticias);--i:${i++}"><span class="icono">${ICONOS.diario}</span><span class="nombre">Noticias</span></a>` +
       // Mi economía junta Gastos, Me deben, Debo yo, Facturas y Dólar: se pone en rojo si algo de adentro está pendiente
       `<a class="tarjeta ancha" href="#economia" style="--t:var(--c-gastos);--i:${i++}"><span class="icono">${ICONOS.billetera}</span><span class="nombre">Mi economía</span>${estado(vencida || abiertos('me_deben').length > 0 || abiertos('debo').length > 0)}</a>` +
+      `<a class="tarjeta ancha" href="#noticias" style="--t:var(--c-noticias);--i:${i++}"><span class="icono">${ICONOS.diario}</span><span class="nombre">Noticias</span></a>` +
+      `<a class="tarjeta ancha" href="#ejercicios" style="--t:var(--c-ej);--i:${i++}"><span class="icono">${ICONOS.pesa}</span><span class="nombre">Ejercicios</span></a>` +
+      `<a class="tarjeta ancha" href="#alimentacion" style="--t:var(--c-kcal);--i:${i++}"><span class="icono">${ICONOS.plato}</span><span class="nombre">Alimentación</span>${D.comidas ? estado(kcalDia(hoy()) > limiteKcal()) : ''}</a>` +
       `<a class="tarjeta ancha" href="#avisos" style="--t:${atrasado ? 'var(--alerta)' : 'var(--ok)'};--i:${i++}"><span class="icono">${hayAvisos ? ICONOS.campana : ICONOS.ok}</span><span class="nombre">Avisos</span>${estado(atrasado)}</a>` +
+      `<a class="tarjeta ancha" href="#salud" style="--t:var(--c-salud);--i:${i++}"><span class="icono">${ICONOS.corazon}</span><span class="nombre">Salud</span>${D.ajustes ? estado(ultimosConAviso().length > 0 || itemsSalud('citas').some(x => x.fecha >= hoy() && x.fecha <= sumarDias(hoy(), 1))) : ''}</a>` +
+      `<a class="tarjeta ancha" href="#clima" style="--t:var(--c-clima);--i:${i++}"><span class="icono">${ICONOS.nube}</span><span class="nombre">Clima</span></a>` +
       '</div><div id="avisos-mails" class="avisos-mails"></div>';
   },
   economia() {
