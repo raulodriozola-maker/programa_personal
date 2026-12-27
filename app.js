@@ -337,7 +337,7 @@ const VISTAS = {
       debitosHechos.map(t => `<p class="sub nota">✅ Marcada como pagada sola · ${esc(t)}</p>`).join('') +
       (dudosas.length ? '<h2>¿Es tuya? Tocá para confirmar</h2>' + dudosas.map(linea).join('') : '') +
       ['casa', 'san_luis', null].map(p => { const l = pend.filter(f => (f.propiedad || null) === p); return l.length ? `<h2>${PROP[p] || 'Otras'}</h2>` + l.map(f => `<div class="fila-factura">${linea(f)}<button class="ya-pague" data-ya-pague="${esc(f.id)}">Ya pagué</button></div>`).join('') : ''; }).join('') +
-      (pagas.length ? '<h2>Pagadas</h2>' + pagas.map(linea).join('') : '') + (D.facturas.length ? '' : '<p class="vacio">No hay facturas.</p>');
+      (pagas.length ? `<details class="historial" data-abre="facturas-pagadas"${abiertos.has('facturas-pagadas') ? ' open' : ''}><summary>Pagadas <span>${pagas.length === 1 ? '1 factura' : pagas.length === 20 ? 'últimas 20' : pagas.length + ' facturas'}</span></summary>${pagas.map(linea).join('')}</details>` : '') + (D.facturas.length ? '' : '<p class="vacio">No hay facturas.</p>');
   },
 };
 
