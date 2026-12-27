@@ -173,7 +173,7 @@ h2 .sub { text-transform: none; letter-spacing: 0; font-weight: 400; }.atajos { 
 .filtro:has([value=san_luis]) label { flex: 1 1 auto; }
 .filtro:has([value=san_luis]) span { font-size: 15px; padding: 12px 4px; white-space: nowrap; }
 .filtro input:checked + span { background: var(--c-gastos); border-color: var(--c-gastos); color: var(--sobre); }/* Inicio: fecha y dólar más grandes y con color */
-.hero .fecha { font-size: 21px; font-weight: 700; color: var(--acento); text-transform: none; letter-spacing: .2px; margin-bottom: 2px; }
+.hero .fecha { font-size: clamp(15px, 5vw, 21px); font-weight: 700; color: var(--acento); text-transform: none; letter-spacing: .2px; margin-bottom: 2px; }
 .hero .cambio { font-size: 17px; font-weight: 600; color: var(--c-me); min-height: 24px; }
 .hero .cambio b { color: var(--c-me); font-size: 19px; }.hero .fecha::first-letter { text-transform: uppercase; }
 .aprox { margin: -4px 4px 4px; font-size: 13px; }

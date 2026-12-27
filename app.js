@@ -267,7 +267,7 @@ const VISTAS = {
     let i = 0;
     const estado = pendiente => `<span class="estado ${pendiente ? 'rojo' : 'verde'}" role="img" aria-label="${pendiente ? 'pendiente' : 'al día'}"></span>`;
     const tarjeta = (a, nombre, icono, color, pendiente) => `<a class="tarjeta" href="#${a}" style="--t:${color};--i:${i++}"><span class="icono">${ICONOS[icono]}</span><span class="nombre">${nombre}</span>${estado(pendiente)}</a>`;
-    return `<section class="hero"><p class="fecha">${esc(fechaHoy)}</p><p class="cambio" id="cambio">${cambioTexto()}</p><p class="saludo">${hora < 6 ? 'Buenas noches' : hora < 13 ? 'Buenos días' : hora < 20 ? 'Buenas tardes' : 'Buenas noches'}</p></section><div id="urgentes">${cajaUrgentes()}</div>${cajaDebitos()}<div class="tarjetas">` +
+    return `<section class="hero"><p class="fecha">${esc(fechaHoy)} · <span id="hora-ahora">${HORA_UY.format(new Date())}</span></p><p class="cambio" id="cambio">${cambioTexto()}</p><p class="saludo">${hora < 6 ? 'Buenas noches' : hora < 13 ? 'Buenos días' : hora < 20 ? 'Buenas tardes' : 'Buenas noches'}</p></section><div id="urgentes">${cajaUrgentes()}</div>${cajaDebitos()}<div class="tarjetas">` +
       `<a class="tarjeta ancha" href="#asistente" style="--t:var(--acento);--i:${i++}"><span class="icono">${ICONOS.charla}</span><span class="nombre">Asistente</span><span id="cuantos-mails" class="cuantos" hidden></span></a>` +
       // Mi economía junta Gastos, Me deben, Debo yo, Facturas y Dólar: se pone en rojo si algo de adentro está pendiente
       `<a class="tarjeta ancha" href="#economia" style="--t:var(--c-gastos);--i:${i++}"><span class="icono">${ICONOS.billetera}</span><span class="nombre">Mi economía</span>${estado(vencida || abiertos('me_deben').length > 0 || abiertos('debo').length > 0)}</a>` +
@@ -2734,6 +2734,10 @@ async function buscarVersion() {
   } catch { /* sin internet: sigue con la que tiene */ }
 }
 buscarVersion();
+// La hora de la portada avanza sola, y se pone al día al volver a la app
+const ponerHora = () => { const e = document.getElementById('hora-ahora'), t = HORA_UY.format(new Date()); if (e && e.textContent !== t) e.textContent = t; };
+setInterval(ponerHora, 1000);
+document.addEventListener('visibilitychange', ponerHora);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') buscarVersion(); });
 document.addEventListener('pointerdown', () => { if (ses) marcarUso(); });
 document.addEventListener('visibilitychange', () => {
